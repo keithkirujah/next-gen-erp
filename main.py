@@ -3621,13 +3621,13 @@ class App(QMainWindow):
         if not dialog.exec(): return
         try:
             data=dialog.data()
-            job_id=self.store.operations.create_repair_job(data["customer_name"],data["device"],data["reported_fault"],data["serial_number"],data["customer_id"],data["warranty_notes"],data["work_kind"],data["service_type"],data["received_date"],data["expected_collection_date"],data["product_id"],data["service_notes"],data["customer_phone"])
+            job_id=self.store.operations.create_repair_job(data["customer_name"],data["device"],data["reported_fault"],data["serial_number"],data["customer_id"],data["warranty_notes"],data["work_kind"],data["service_type"],data["received_date"],data["expected_collection_date"],data["product_id"],data["service_notes"],data["customer_phone"],data["sms_consent"])
             if data["estimated_cost"] > 0:
                 self.store.operations.update_repair_diagnosis(job_id, data["reported_fault"], self.username, data["estimated_cost"], data["estimated_cost"])
             job=self.store.operations.conn.execute("SELECT ticket_number FROM repair_jobs WHERE id=?",(job_id,)).fetchone()
             self.store.log(self.username,"Received repair device",job["ticket_number"])
             sms_cfg=sms_get_settings(self.store)
-            if sms_cfg.get("enabled")=="1" and sms_cfg.get("notify_received")=="1" and data["customer_phone"]:
+            if sms_cfg.get("enabled")=="1" and sms_cfg.get("notify_received")=="1" and data["customer_phone"] and data["sms_consent"]:
                 sms_text=sms_render_template(self.store,"received_template",{"customer":data["customer_name"],"device":data["device"],"ticket":job["ticket_number"],"balance":"to be confirmed"})
                 result=sms_send(self.store,data["customer_phone"],sms_text)
                 self.store.log(self.username,"Repair intake SMS",job["ticket_number"]+" · "+("sent" if result.get("ok") else result.get("error","failed")))
@@ -3693,7 +3693,7 @@ class App(QMainWindow):
             self.store.log(self.username,"Repair ready for collection",job["ticket_number"])
             sms_cfg=sms_get_settings(self.store)
             phone=str(job["customer_phone"] or "")
-            if sms_cfg.get("enabled")=="1" and sms_cfg.get("notify_ready")=="1" and phone:
+            if sms_cfg.get("enabled")=="1" and sms_cfg.get("notify_ready")=="1" and phone and bool(job["sms_consent"]):
                 balance=Decimal(job["total"])-Decimal(job["paid_total"])
                 sms_text=sms_render_template(self.store,"ready_template",{"customer":job["customer_name"],"device":job["device"],"ticket":job["ticket_number"],"balance":f"KES {balance:,.2f}"})
                 result=sms_send(self.store,phone,sms_text)
