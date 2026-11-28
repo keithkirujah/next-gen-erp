@@ -19,7 +19,7 @@ def save_settings(store, values):
     for key, default in DEFAULTS.items():
         value = str(values.get(key, default))
         if key == "api_key":
-            value = protect(value)
+            value = protect(value) if not value.startswith(("dpapi:","plain:")) else value
         store.set_setting(SETTINGS_PREFIX+key, value)
 
 def get_api_key(store):
