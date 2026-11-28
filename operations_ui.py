@@ -437,7 +437,7 @@ class RepairJobDialog(QDialog):
         self.customer.addItem("Walk-in customer", None)
         for customer in customers:
             self.customer.addItem(customer["name"], int(customer["id"]))
-            self.customer.setItemData(self.customer.count()-1, str(customer.get("contact","") or ""), Qt.UserRole+1)
+            self.customer.setItemData(self.customer.count()-1, str(customer["contact"] if "contact" in customer.keys() else "" or ""), Qt.UserRole+1)
 
         self.work_kind = QComboBox()
         self.work_kind.addItems(["Repair", "Servicing"])
