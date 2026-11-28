@@ -1,3 +1,13 @@
+# Repair intake tickets + Africa's Talking SMS — 2026-11-28
+
+- Repair intake captures a customer mobile number, including for walk-in customers.
+- Added separate printable machine identification tag and customer claim ticket layouts sharing the repair reference; both can be reprinted from the Repair Tickets toolbar.
+- Added Africa's Talking SMS integration settings under Integrations with selectable Sandbox or Live environment, username, API key, optional Live sender ID, message templates, enable/disable and per-event toggles.
+- Windows secrets use the existing DPAPI protection helper; credentials are not committed to the repository.
+- Automatic SMS triggers for device received and ready for collection.
+- Added persistent SMS delivery history and offline message queue with a manual retry action.
+- Sandbox/live selection and test SMS controls are available in the integration dialog.
+
 # Experience & performance pass — 2026-11-26
 
 - Added task-oriented command palette entries for common workflows; entries are permission-aware and route to the appropriate workspace.
