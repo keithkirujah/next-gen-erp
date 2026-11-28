@@ -1,6 +1,6 @@
 """Africa's Talking SMS integration for NextGen ERP. Secrets are DPAPI-protected on Windows."""
 from __future__ import annotations
-import json, urllib.parse, urllib.request, urllib.error
+import json, urllib.parse, urllib.request, urllib.error, re
 from datetime import datetime
 from secret_store import protect, unprotect
 
@@ -25,6 +25,14 @@ def save_settings(store, values):
 def get_api_key(store):
     return unprotect(store.setting(SETTINGS_PREFIX+"api_key", ""))
 
+def normalize_phone(phone):
+    text=re.sub(r"[\\s().-]","",str(phone or ""))
+    if text.startswith("00"): text="+"+text[2:]
+    if text.startswith("0") and len(text)>=9: text="+254"+text[1:]
+    elif text.startswith("254"): text="+"+text
+    elif text.startswith("7") or text.startswith("1"): text="+254"+text
+    return text
+
 def _ensure_tables(store):
     conn=store.workspace_conn
     conn.execute("""CREATE TABLE IF NOT EXISTS sms_history(
@@ -43,7 +51,7 @@ def _log(store, phone, message, cfg, status, detail="", message_id=""):
     store.workspace_conn.commit()
 
 def _send_once(store, phone, message, timeout=12):
-    cfg=get_settings(store); key=get_api_key(store); phone=str(phone or "").strip()
+    cfg=get_settings(store); key=get_api_key(store); phone=normalize_phone(phone)
     if cfg["enabled"]!="1": return {"ok":False,"error":"SMS integration is disabled"}
     if not key or not phone: return {"ok":False,"error":"API key and customer phone number are required"}
     username=cfg["username"].strip() or ("sandbox" if cfg["environment"]=="sandbox" else "")
@@ -66,7 +74,7 @@ def _send_once(store, phone, message, timeout=12):
         return {"ok":False,"error":str(exc),"offline":True}
 
 def send_sms(store, phone, message, timeout=12, queue_on_offline=True):
-    result=_send_once(store,phone,message,timeout); cfg=get_settings(store)
+    phone=normalize_phone(phone); result=_send_once(store,phone,message,timeout); cfg=get_settings(store)
     _log(store,phone,message,cfg,"sent" if result.get("ok") else "failed",result.get("status") or result.get("error",""),result.get("message_id",""))
     if not result.get("ok") and result.get("offline") and queue_on_offline:
         _ensure_tables(store); store.workspace_conn.execute("INSERT INTO sms_queue(phone,message,last_error) VALUES(?,?,?)",(str(phone),str(message),str(result.get("error","Offline")))); store.workspace_conn.commit()
