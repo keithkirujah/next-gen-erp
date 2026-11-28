@@ -4001,7 +4001,7 @@ class OperationsService:
         self.conn.execute("INSERT INTO repair_job_events(job_id,event,details,actor,created_at) VALUES(?,?,?,?,?)",
                           (int(job_id),str(event)[:80],str(details)[:500],self.actor_username,timestamp))
 
-    def create_repair_job(self, customer_name, device, reported_fault, serial_number="", customer_id=None, warranty_notes="", work_kind="Repair", service_type="", received_date="", expected_collection_date="", product_id=None, service_notes=""):
+    def create_repair_job(self, customer_name, device, reported_fault, serial_number="", customer_id=None, warranty_notes="", work_kind="Repair", service_type="", received_date="", expected_collection_date="", product_id=None, service_notes="", customer_phone=""):
 
         self._require_module("Repair Tickets")
         self._require("create")
