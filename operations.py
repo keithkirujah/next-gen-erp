@@ -708,6 +708,7 @@ class OperationsService:
                 "product_id": "INTEGER",
                 "service_notes": "TEXT NOT NULL DEFAULT ''",
                 "customer_phone": "TEXT NOT NULL DEFAULT ''",
+                "sms_consent": "INTEGER NOT NULL DEFAULT 0",
             }.items():
                 if column not in repair_columns:
                     self.conn.execute(f"ALTER TABLE repair_jobs ADD COLUMN {column} {declaration}")
@@ -4001,7 +4002,7 @@ class OperationsService:
         self.conn.execute("INSERT INTO repair_job_events(job_id,event,details,actor,created_at) VALUES(?,?,?,?,?)",
                           (int(job_id),str(event)[:80],str(details)[:500],self.actor_username,timestamp))
 
-    def create_repair_job(self, customer_name, device, reported_fault, serial_number="", customer_id=None, warranty_notes="", work_kind="Repair", service_type="", received_date="", expected_collection_date="", product_id=None, service_notes="", customer_phone=""):
+    def create_repair_job(self, customer_name, device, reported_fault, serial_number="", customer_id=None, warranty_notes="", work_kind="Repair", service_type="", received_date="", expected_collection_date="", product_id=None, service_notes="", customer_phone="", sms_consent=True):
 
         self._require_module("Repair Tickets")
         self._require("create")
@@ -4038,8 +4039,8 @@ class OperationsService:
             raise OperationError("The selected product is no longer available.")
         timestamp=self._stamp()
         with self._transaction():
-            cur=self.conn.execute("INSERT INTO repair_jobs(ticket_number,customer_id,customer_name,device,serial_number,reported_fault,warranty_notes,status,created_by,created_at,updated_at,work_kind,service_type,received_date,expected_collection_date,product_id,service_notes,customer_phone) VALUES('',?,?,?,?,?,?,'Received',?,?,?,?,?,?,?,?,?,?)",
-                (customer_id,customer_name,device,str(serial_number or "").strip()[:160],fault,str(warranty_notes or "").strip()[:1000],self.actor_username,timestamp,timestamp,work_kind,service_type,received_date,expected_collection_date,product_id,str(service_notes or "").strip()[:2000],str(customer_phone or "").strip()[:40]))
+            cur=self.conn.execute("INSERT INTO repair_jobs(ticket_number,customer_id,customer_name,device,serial_number,reported_fault,warranty_notes,status,created_by,created_at,updated_at,work_kind,service_type,received_date,expected_collection_date,product_id,service_notes,customer_phone,sms_consent) VALUES('',?,?,?,?,?,?,'Received',?,?,?,?,?,?,?,?,?,?,?)",
+                (customer_id,customer_name,device,str(serial_number or "").strip()[:160],fault,str(warranty_notes or "").strip()[:1000],self.actor_username,timestamp,timestamp,work_kind,service_type,received_date,expected_collection_date,product_id,str(service_notes or "").strip()[:2000],str(customer_phone or "").strip()[:40],int(bool(sms_consent))))
             job_id=cur.lastrowid
             ticket=self._next_number("JOB",job_id)
             self.conn.execute("UPDATE repair_jobs SET ticket_number=? WHERE id=?",(ticket,job_id))
@@ -4050,7 +4051,7 @@ class OperationsService:
                 "warranty_notes":str(warranty_notes or "").strip()[:1000],"status":"Received",
                 "work_kind":work_kind,"service_type":service_type,"received_date":received_date,
                 "expected_collection_date":expected_collection_date,"product_id":product_id,
-                "service_notes":str(service_notes or "").strip()[:2000],"customer_phone":str(customer_phone or "").strip()[:40]
+                "service_notes":str(service_notes or "").strip()[:2000],"customer_phone":str(customer_phone or "").strip()[:40],"sms_consent":bool(sms_consent)
             },timestamp)
         return job_id
 
