@@ -480,6 +480,17 @@ def render_repair_job(store, job_id, layout="document"):
     job=store.operations.conn.execute("SELECT * FROM repair_jobs WHERE id=?",(int(job_id),)).fetchone()
     if not job:
         raise ValueError("The selected repair ticket no longer exists.")
+    business=_business(store); currency=business["currency"]
+    if layout in {"machine_tag","customer_claim"}:
+        def val(value): return escape(str(value or ""))
+        ticket=val(job["ticket_number"]); customer=val(job["customer_name"]); device=val(job["device"]); phone=val(job["customer_phone"] if "customer_phone" in job.keys() else "")
+        serial=val(job["serial_number"]); received=val(job["received_date"] or job["created_at"]); due=val(job["expected_collection_date"]); fault=val(job["reported_fault"]); accessories=val(job["service_notes"]); condition=val(job["warranty_notes"]); service=val(job["service_type"]); kind=val(job["work_kind"])
+        identity="<br>".join(val(x) for x in (business["address"],business["phone"],business["email"]) if x)
+        if layout=="machine_tag":
+            html=f"""<html><head><meta charset='utf-8'><style>@page{{margin:4mm}}body{{font-family:Arial,sans-serif;text-align:center;margin:0;color:#111}}.tag{{border:2px dashed #333;padding:8px}}.ticket{{font-size:24pt;font-weight:900;letter-spacing:1px;margin:7px 0}}.small{{font-size:8pt}}.device{{font-size:13pt;font-weight:bold}}</style></head><body><div class='tag'><b>{val(business['name'])}</b><div class='ticket'>{ticket}</div><div class='device'>{device}</div><div>Serial / IMEI: {serial or '—'}</div><hr><b>Customer:</b> {customer}<br><b>Phone:</b> {phone or '—'}<br><b>Received:</b> {received}<br><b>Work:</b> {kind} · {service}<hr><div class='small'>Attach securely to the device · Use ticket number for lookup</div></div></body></html>"""
+            return "DEVICE IDENTIFICATION TAG",html
+        html=f"""<html><head><meta charset='utf-8'><style>body{{font-family:Arial,sans-serif;color:#222;font-size:10pt}}h1{{font-size:16pt;margin:0}}.ticket{{font-size:19pt;font-weight:900;color:#174e80;margin:8px 0}}.box{{border:1px solid #555;padding:8px;margin:8px 0}}.line{{border-bottom:1px solid #ddd;padding:5px}}</style></head><body><center><h1>{val(business['name'])}</h1>{identity}<h2>DEVICE CLAIM TICKET</h2><div class='ticket'>{ticket}</div><b>KEEP THIS TICKET SAFE · PRESENT AT COLLECTION</b></center><div class='box'><div class='line'><b>Customer:</b> {customer} &nbsp; <b>Phone:</b> {phone or '—'}</div><div class='line'><b>Device:</b> {device} &nbsp; <b>Serial:</b> {serial or '—'}</div><div class='line'><b>Received:</b> {received} &nbsp; <b>Expected collection:</b> {due}</div><div class='line'><b>Work requested:</b> {kind} · {service}</div><div class='line'><b>Reported issue:</b> {fault}</div><div class='line'><b>Accessories / intake notes:</b> {accessories or '—'}</div><div class='line'><b>Condition / warranty:</b> {condition or '—'}</div></div><p>We will contact you when your device is ready. Please keep your ticket number for collection.</p><br><p>Customer signature: _________________________ &nbsp;&nbsp; Received by: _________________________</p><p style='font-size:8pt;color:#666'>Printed from NextGen ERP · Ticket {ticket}</p></body></html>"""
+        return "CUSTOMER CLAIM TICKET",html
     currency=_business(store)["currency"]
     parts=store.operations.repair_job_parts(job_id)
     rows=[[r["sku"],r["description"],r["quantity"],f"{currency} {_money(r['unit_price'])}",f"{currency} {_money(r['line_total'])}"] for r in parts]
