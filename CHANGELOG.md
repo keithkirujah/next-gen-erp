@@ -4,7 +4,8 @@
 - Added separate printable machine identification tag and customer claim ticket layouts sharing the repair reference; both can be reprinted from the Repair Tickets toolbar.
 - Added Africa's Talking SMS integration settings under Integrations with selectable Sandbox or Live environment, username, API key, optional Live sender ID, message templates, enable/disable and per-event toggles.
 - Windows secrets use the existing DPAPI protection helper; credentials are not committed to the repository.
-- Automatic SMS triggers for device received and ready for collection.
+- Automatic SMS triggers for device received and ready for collection only when the intake record has customer SMS consent marked.
+- Customer SMS consent is captured at intake (checked by default for operator confirmation; can be unticked).
 - Added persistent SMS delivery history and offline message queue with a manual retry action.
 - Sandbox/live selection and test SMS controls are available in the integration dialog.
 
