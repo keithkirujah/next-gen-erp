@@ -3683,6 +3683,13 @@ class App(QMainWindow):
         try:
             self.store.operations.mark_repair_ready(job["id"])
             self.store.log(self.username,"Repair ready for collection",job["ticket_number"])
+            sms_cfg=sms_get_settings(self.store)
+            phone=str(job["customer_phone"] or "")
+            if sms_cfg.get("enabled")=="1" and sms_cfg.get("notify_ready")=="1" and phone:
+                balance=Decimal(job["total"])-Decimal(job["paid_total"])
+                sms_text=sms_render_template(self.store,"ready_template",{"customer":job["customer_name"],"device":job["device"],"ticket":job["ticket_number"],"balance":f"KES {balance:,.2f}"})
+                result=sms_send(self.store,phone,sms_text)
+                self.store.log(self.username,"Repair ready SMS",job["ticket_number"]+" · "+("sent" if result.get("ok") else result.get("error","failed")))
             self.reload_page("Repair Tickets")
         except OperationError as exc:
             QMessageBox.warning(self,"Repair not ready",str(exc))
