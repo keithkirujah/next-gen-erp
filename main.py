@@ -3613,7 +3613,7 @@ class App(QMainWindow):
         if not dialog.exec(): return
         try:
             data=dialog.data()
-            job_id=self.store.operations.create_repair_job(data["customer_name"],data["device"],data["reported_fault"],data["serial_number"],data["customer_id"],data["warranty_notes"],data["work_kind"],data["service_type"],data["received_date"],data["expected_collection_date"],data["product_id"],data["service_notes"])
+            job_id=self.store.operations.create_repair_job(data["customer_name"],data["device"],data["reported_fault"],data["serial_number"],data["customer_id"],data["warranty_notes"],data["work_kind"],data["service_type"],data["received_date"],data["expected_collection_date"],data["product_id"],data["service_notes"],data["customer_phone"])
             if data["estimated_cost"] > 0:
                 self.store.operations.update_repair_diagnosis(job_id, data["reported_fault"], self.username, data["estimated_cost"], data["estimated_cost"])
             job=self.store.operations.conn.execute("SELECT ticket_number FROM repair_jobs WHERE id=?",(job_id,)).fetchone()
