@@ -437,6 +437,7 @@ class RepairJobDialog(QDialog):
         self.customer.addItem("Walk-in customer", None)
         for customer in customers:
             self.customer.addItem(customer["name"], int(customer["id"]))
+            self.customer.setItemData(self.customer.count()-1, str(customer.get("contact","") or ""), Qt.UserRole+1)
 
         self.work_kind = QComboBox()
         self.work_kind.addItems(["Repair", "Servicing"])
@@ -459,6 +460,9 @@ class RepairJobDialog(QDialog):
         for product in (products or []):
             self.product.addItem(f'{product["sku"]} · {product["name"]}', int(product["id"]))
 
+        self.phone = QLineEdit()
+        self.phone.setPlaceholderText("Customer mobile · e.g. 07… or +254…")
+        self.customer.currentIndexChanged.connect(self._fill_customer_phone)
         self.device = QLineEdit()
         self.device.setPlaceholderText("e.g. HP EliteBook 840, Samsung A54, PS5")
         self.serial = QLineEdit()
@@ -487,6 +491,7 @@ class RepairJobDialog(QDialog):
         self.cost.setToolTip("Optional intake estimate. Final price can be entered after diagnosis.")
 
         form.addRow("Customer", self.customer)
+        form.addRow("Customer phone", self.phone)
         form.addRow("Job category", self.work_kind)
         form.addRow("Requested service", self.service_type)
         form.addRow("Device / model", self.device)
@@ -509,6 +514,10 @@ class RepairJobDialog(QDialog):
         buttons.addButton("Save service ticket", QDialogButtonBox.AcceptRole).clicked.connect(self._accept_if_valid)
         buttons.addButton("Cancel", QDialogButtonBox.RejectRole).clicked.connect(self.reject)
         outer.addWidget(buttons)
+
+    def _fill_customer_phone(self, index):
+        contact=self.customer.itemData(index, Qt.UserRole+1) if index >= 0 else ""
+        if contact and not self.phone.text().strip(): self.phone.setText(str(contact))
 
     def _service_type_changed(self, service_name):
         suggested = suggested_work_kind(service_name)
@@ -541,6 +550,7 @@ class RepairJobDialog(QDialog):
         return {
             "customer_name": self.customer.currentText().strip(),
             "customer_id": customer_id,
+            "customer_phone": self.phone.text().strip(),
             "device": self.device.text().strip(),
             "serial_number": self.serial.text().strip(),
             "reported_fault": fault,
