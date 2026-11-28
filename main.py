@@ -37,6 +37,8 @@ from returns_ui import ReturnsPage
 from product_lending_ui import ProductLendingPage
 from onboarding_tour import show_guided_tour
 from update_centre import UpdateCentreDialog
+from sms_settings_ui import SMSSettingsDialog
+from sms_service import get_settings as sms_get_settings, render_template as sms_render_template, send_sms as sms_send
 
 POS_UNAVAILABLE_PROFILES = frozenset({"School / training centre", "Professional services"})
 
@@ -6761,6 +6763,12 @@ class App(QMainWindow):
             worker.start()
         sync.clicked.connect(start_sync)
         browse.clicked.connect(self.open_website_catalog)
+        sms_panel=self.panel(); sms_layout=QVBoxLayout(sms_panel); sms_layout.setContentsMargins(18,16,18,16)
+        sms_layout.addWidget(QLabel("Repair customer notifications · Africa's Talking"))
+        sms_layout.addWidget(QLabel("Configure Sandbox or Live SMS, store the API key securely, customize received/ready messages, and test the connection. Repair intake and ready-for-collection events can notify customers automatically."))
+        sms_button=QPushButton("Configure SMS notifications"); sms_button.setObjectName("primary")
+        sms_button.clicked.connect(lambda: SMSSettingsDialog(self.store,self).exec())
+        sms_layout.addWidget(sms_button); v.addWidget(sms_panel)
         other=self.panel(); ov=QVBoxLayout(other); ov.setContentsMargins(18,16,18,16)
         ov.addWidget(QLabel("Other connections"))
         ov.addWidget(QLabel("Payment gateways, M-Pesa statement reconciliation, eTIMS and email delivery require their own credentials, endpoints and/or certification. They are not activated merely by saving the product catalogue connection."))
