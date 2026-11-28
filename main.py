@@ -3563,6 +3563,7 @@ class App(QMainWindow):
             cancel=QPushButton("Cancel ticket"); cancel.clicked.connect(self.cancel_repair_ticket); bar.addWidget(cancel)
         if "print" in permissions:
             print_job=QPushButton("Print job sheet"); print_job.clicked.connect(lambda:self.print_selected_business_document("repair_job")); bar.addWidget(print_job)
+            print_intake=QPushButton("Reprint intake tickets"); print_intake.clicked.connect(self.print_repair_intake_tickets); bar.addWidget(print_intake)
         refresh=QPushButton("↻ Refresh"); refresh.clicked.connect(lambda:self.reload_page("Repair Tickets")); bar.addWidget(refresh)
         bar.addStretch(); v.addLayout(bar)
         note=QLabel("Parts are taken from on-hand inventory when issued. A technician’s pre-tax estimate must be approved before work and parts can proceed. Collection requires the final balance to be paid.")
@@ -3588,6 +3589,13 @@ class App(QMainWindow):
         if rows:
             table.selectRow(0); self.refresh_repair_details()
         return w
+
+    def print_repair_intake_tickets(self):
+        job=self._selected_repair_job()
+        if not job: return
+        for layout in ("machine_tag","customer_claim"):
+            title,_html=render_repair_job(self.store,job["id"],layout)
+            self._print_service().print_document(self,title,lambda chosen,lay=layout: render_repair_job(self.store,job["id"],lay)[1],job["ticket_number"]+" · "+layout)
 
     def _selected_repair_job(self):
         table=getattr(self,"repair_jobs_table",None)
