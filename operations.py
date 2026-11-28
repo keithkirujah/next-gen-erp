@@ -707,6 +707,7 @@ class OperationsService:
                 "expected_collection_date": "TEXT NOT NULL DEFAULT ''",
                 "product_id": "INTEGER",
                 "service_notes": "TEXT NOT NULL DEFAULT ''",
+                "customer_phone": "TEXT NOT NULL DEFAULT ''",
             }.items():
                 if column not in repair_columns:
                     self.conn.execute(f"ALTER TABLE repair_jobs ADD COLUMN {column} {declaration}")
