@@ -56,9 +56,9 @@ class SMSSettingsDialog(QDialog):
     def show_history(self):
         rows=history(self.store)
         dlg=QDialog(self); dlg.setWindowTitle("SMS delivery history"); dlg.resize(760,420)
-        layout=QVBoxLayout(dlg); table=QTableWidget(len(rows),5); table.setHorizontalHeaderLabels(["DATE","PHONE","ENVIRONMENT","STATUS","DETAIL"])
+        layout=QVBoxLayout(dlg); table=QTableWidget(len(rows),6); table.setHorizontalHeaderLabels(["DATE","PHONE","ENVIRONMENT","STATUS","DETAIL","MESSAGE"])
         for r,row in enumerate(rows):
-            values=[row["created_at"],row["phone"],row["environment"],row["status"],row["detail"]]
+            values=[row["created_at"],row["phone"],row["environment"],row["status"],row["detail"],row["message"]]
             for col,value in enumerate(values): table.setItem(r,col,QTableWidgetItem(str(value)))
         table.horizontalHeader().setStretchLastSection(True); layout.addWidget(table)
         close=QPushButton("Close"); close.clicked.connect(dlg.accept); layout.addWidget(close); dlg.exec()
