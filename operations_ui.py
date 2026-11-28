@@ -462,6 +462,8 @@ class RepairJobDialog(QDialog):
 
         self.phone = QLineEdit()
         self.phone.setPlaceholderText("Customer mobile · e.g. 07… or +254…")
+        self.sms_consent = QCheckBox("Customer consents to SMS service updates")
+        self.sms_consent.setChecked(True)
         self.customer.currentIndexChanged.connect(self._fill_customer_phone)
         self.device = QLineEdit()
         self.device.setPlaceholderText("e.g. HP EliteBook 840, Samsung A54, PS5")
@@ -492,6 +494,7 @@ class RepairJobDialog(QDialog):
 
         form.addRow("Customer", self.customer)
         form.addRow("Customer phone", self.phone)
+        form.addRow("", self.sms_consent)
         form.addRow("Job category", self.work_kind)
         form.addRow("Requested service", self.service_type)
         form.addRow("Device / model", self.device)
@@ -551,6 +554,7 @@ class RepairJobDialog(QDialog):
             "customer_name": self.customer.currentText().strip(),
             "customer_id": customer_id,
             "customer_phone": self.phone.text().strip(),
+            "sms_consent": self.sms_consent.isChecked(),
             "device": self.device.text().strip(),
             "serial_number": self.serial.text().strip(),
             "reported_fault": fault,
