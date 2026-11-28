@@ -4037,8 +4037,8 @@ class OperationsService:
             raise OperationError("The selected product is no longer available.")
         timestamp=self._stamp()
         with self._transaction():
-            cur=self.conn.execute("INSERT INTO repair_jobs(ticket_number,customer_id,customer_name,device,serial_number,reported_fault,warranty_notes,status,created_by,created_at,updated_at,work_kind,service_type,received_date,expected_collection_date,product_id,service_notes) VALUES('',?,?,?,?,?,?,'Received',?,?,?,?,?,?,?,?,?)",
-                (customer_id,customer_name,device,str(serial_number or "").strip()[:160],fault,str(warranty_notes or "").strip()[:1000],self.actor_username,timestamp,timestamp,work_kind,service_type,received_date,expected_collection_date,product_id,str(service_notes or "").strip()[:2000]))
+            cur=self.conn.execute("INSERT INTO repair_jobs(ticket_number,customer_id,customer_name,device,serial_number,reported_fault,warranty_notes,status,created_by,created_at,updated_at,work_kind,service_type,received_date,expected_collection_date,product_id,service_notes,customer_phone) VALUES('',?,?,?,?,?,?,'Received',?,?,?,?,?,?,?,?,?,?)",
+                (customer_id,customer_name,device,str(serial_number or "").strip()[:160],fault,str(warranty_notes or "").strip()[:1000],self.actor_username,timestamp,timestamp,work_kind,service_type,received_date,expected_collection_date,product_id,str(service_notes or "").strip()[:2000],str(customer_phone or "").strip()[:40]))
             job_id=cur.lastrowid
             ticket=self._next_number("JOB",job_id)
             self.conn.execute("UPDATE repair_jobs SET ticket_number=? WHERE id=?",(ticket,job_id))
@@ -4049,7 +4049,7 @@ class OperationsService:
                 "warranty_notes":str(warranty_notes or "").strip()[:1000],"status":"Received",
                 "work_kind":work_kind,"service_type":service_type,"received_date":received_date,
                 "expected_collection_date":expected_collection_date,"product_id":product_id,
-                "service_notes":str(service_notes or "").strip()[:2000]
+                "service_notes":str(service_notes or "").strip()[:2000],"customer_phone":str(customer_phone or "").strip()[:40]
             },timestamp)
         return job_id
 
