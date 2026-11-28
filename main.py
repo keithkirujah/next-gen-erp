@@ -3618,6 +3618,16 @@ class App(QMainWindow):
                 self.store.operations.update_repair_diagnosis(job_id, data["reported_fault"], self.username, data["estimated_cost"], data["estimated_cost"])
             job=self.store.operations.conn.execute("SELECT ticket_number FROM repair_jobs WHERE id=?",(job_id,)).fetchone()
             self.store.log(self.username,"Received repair device",job["ticket_number"])
+            sms_cfg=sms_get_settings(self.store)
+            if sms_cfg.get("enabled")=="1" and sms_cfg.get("notify_received")=="1" and data["customer_phone"]:
+                sms_text=sms_render_template(self.store,"received_template",{"customer":data["customer_name"],"device":data["device"],"ticket":job["ticket_number"],"balance":"to be confirmed"})
+                result=sms_send(self.store,data["customer_phone"],sms_text)
+                self.store.log(self.username,"Repair intake SMS",job["ticket_number"]+" · "+("sent" if result.get("ok") else result.get("error","failed")))
+            answer=QMessageBox.question(self,"Print intake tickets","Ticket "+job["ticket_number"]+" created. Print both machine identification tag and customer claim ticket now?",QMessageBox.Yes|QMessageBox.No,QMessageBox.Yes)
+            if answer==QMessageBox.Yes:
+                for layout in ("machine_tag","customer_claim"):
+                    title,_html=render_repair_job(self.store,job_id,layout)
+                    self._print_service().print_document(self,title,lambda chosen,lay=layout: render_repair_job(self.store,job_id,lay)[1],job["ticket_number"]+" · "+layout)
             self.reload_page("Repair Tickets")
         except (OperationError,ValueError,TypeError) as exc:
             QMessageBox.warning(self,"Ticket not created",str(exc))
