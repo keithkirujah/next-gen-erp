@@ -21,7 +21,8 @@ def make_package(source, version, output, notes=""):
         parts=Path(rel).parts
         if len(parts)>1 and parts[0].lower() not in SAFE_ROOTS: continue
         entries.append((rel,p.read_bytes()))
-    if not entries: raise ValueError("No allowed application files found in source folder.")\n    if "NextGenERP.exe" not in {rel for rel,data in entries}: raise ValueError("Full update requires NextGenERP.exe in the source root.")
+    if not entries: raise ValueError("No allowed application files found in source folder.")
+    if "NextGenERP.exe" not in {rel for rel,data in entries}: raise ValueError("Full update requires NextGenERP.exe in the source root.")
     manifest={"package_type":"full_update","version":version,"files":{rel:hashlib.sha256(data).hexdigest() for rel,data in entries},"release_notes":notes}
     output.parent.mkdir(parents=True,exist_ok=True)
     with zipfile.ZipFile(output,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=7) as z:
