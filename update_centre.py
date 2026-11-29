@@ -155,6 +155,9 @@ class UpdateCentreDialog(QDialog):
             records.append((rel,self.app_root/rel,saved,bool(entry.get("existed"))))
         if QMessageBox.warning(self,"Confirm rollback",f"Restore files from {meta.get('version_before','the previous stable version')}?\\n\\nYour business data is not rolled back. A recovery point of the current version will be made first.",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
         try:
+            probe=self.app_root/(".nextgen_rollback_permission_test_"+str(os.getpid()))
+            try:probe.write_text("ok",encoding="utf-8");probe.unlink()
+            except OSError:QMessageBox.warning(self,"Windows permission required","This installation folder is protected. No files have been changed. Run NextGen ERP as Administrator, or use the per-user installation.");return
             stamp=datetime.now().strftime("%Y%m%d_%H%M%S");current=BACKUP_HOME/("rollback_current_"+stamp);current.mkdir(parents=True,exist_ok=True)
             current_records=[(rel,bak,current/rel,src.exists(),bool(ex)) for rel,src,bak,ex in records]
             current_meta={"created_at":datetime.now().isoformat(timespec="seconds"),"version_before":CURRENT_VERSION,"version_after":"Rollback target "+str(meta.get("version_before")),"files":[{"path":rel,"existed":ex,"sha256":hashlib.sha256((self.app_root/rel).read_bytes()).hexdigest() if ex else ""} for rel,src,bak,ex in current_records]}
