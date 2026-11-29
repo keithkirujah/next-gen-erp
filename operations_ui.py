@@ -508,6 +508,7 @@ class RepairJobDialog(QDialog):
         form.addRow("Initial customer quote (optional)", self.cost)
 
         optional_group=QGroupBox("Additional device details (optional)")
+        self.optional_group=optional_group
         optional_group.setCheckable(True); optional_group.setChecked(False)
         optional_form=QFormLayout(optional_group)
         optional_form.addRow("Job category", self.work_kind)
@@ -545,6 +546,7 @@ class RepairJobDialog(QDialog):
                 self.device.setText(payload.get("device",""))
                 self.serial.setText(payload.get("serial",""))
                 self.notes.setPlainText(payload.get("specs",""))
+                self.optional_group.setChecked(True)
                 self.fault.setPlainText(payload.get("fault",""))
                 if payload.get("service"): self.service_type.setCurrentText(payload["service"])
                 self.scan_code.clear()
@@ -561,6 +563,7 @@ class RepairJobDialog(QDialog):
             self.device.setText(str(product.get("name","")) + ((" "+str(product.get("model",""))) if product.get("model") else ""))
             specs=" · ".join(x for x in (product.get("brand",""),product.get("model",""),product.get("description","")) if x)
             if specs: self.notes.setPlainText(specs)
+            self.optional_group.setChecked(True)
             self.scan_code.clear()
         else:
             QMessageBox.information(self,"Code not found","No product matched this scan. You can still enter device details manually.")
