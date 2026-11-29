@@ -8,6 +8,7 @@ AppPublisherURL=https://github.com/keithkirujah/next-gen-erp
 DefaultDirName={localappdata}\Programs\NextGen ERP
 DefaultGroupName=NextGen ERP
 UsePreviousAppDir=yes
+OutputDir=..\dist
 OutputBaseFilename=NextGenERP-Setup
 Compression=lzma2
 SolidCompression=yes
