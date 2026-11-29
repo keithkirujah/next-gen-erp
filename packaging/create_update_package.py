@@ -22,7 +22,10 @@ def make_package(source, version, output, notes="", legacy_compatible=False):
         if not p.is_file(): continue
         rel=p.relative_to(source).as_posix()
         parts=Path(rel).parts
+        # Build/dependency metadata is never part of an in-app application update.
+        # The legacy installed updater rejects requirements*.txt files.
         if rel.startswith(".") or p.name.lower() in PROTECTED or p.suffix.lower()==".db": continue
+        if p.name.lower().startswith("requirements") and p.suffix.lower()==".txt": continue
         if p.suffix.lower() not in allowed_exts: continue
         if len(parts)>1 and parts[0].lower() not in allowed_roots: continue
         entries.append((rel,p.read_bytes()))
