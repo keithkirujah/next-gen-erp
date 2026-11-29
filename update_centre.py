@@ -9,7 +9,7 @@ CURRENT_VERSION = "2.0.0-dev"
 MAX_PACKAGE_BYTES = 350 * 1024 * 1024
 MAX_UNPACKED_BYTES = 900 * 1024 * 1024
 SAFE_ROOTS = {"assets", "profiles", "ui", "modules", "_internal"}
-SAFE_EXTS = {".py", ".json", ".svg", ".png", ".ico", ".bat", ".md", ".exe", ".dll", ".pyd", ".dat", ".bin", ".qm"}
+SAFE_EXTS = {".py", ".json", ".svg", ".png", ".ico", ".bat", ".md", ".exe", ".dll", ".pyd", ".dat", ".bin", ".qm", ".zip", ".conf", ".txt", ".ttf", ".woff", ".jpg", ".jpeg", ".webp", ".gif", ".qss", ".xml"}
 PROTECTED = {"nextgen_erp.db", "settings.json", "workspace.db", "system.db", "secrets.json"}
 BACKUP_HOME = Path(os.getenv("APPDATA", str(Path.home()))) / "NextGenERP" / "update_backups"
 
