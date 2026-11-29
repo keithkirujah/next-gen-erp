@@ -713,6 +713,7 @@ class OperationsService:
                 if column not in repair_columns:
                     self.conn.execute(f"ALTER TABLE repair_jobs ADD COLUMN {column} {declaration}")
             self.conn.execute("CREATE INDEX IF NOT EXISTS idx_repair_jobs_collection ON repair_jobs(expected_collection_date,status)")
+            self.conn.execute("CREATE TABLE IF NOT EXISTS product_images(product_id INTEGER PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE, image_b64 TEXT NOT NULL, filename TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
             product_columns={row[1] for row in self.conn.execute("PRAGMA table_info(products)").fetchall()}
             if "category" not in product_columns:
                 self.conn.execute("ALTER TABLE products ADD COLUMN category TEXT NOT NULL DEFAULT ''")
