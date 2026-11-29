@@ -57,7 +57,7 @@ def _spawn_splash(stage, app_root, records, backup, mode, launch):
 $ErrorActionPreference="Stop"
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-$items=__ITEMS__; $mode=__MODE__; $start=__START__; $backup=__BACKUP__
+$items=ConvertFrom-Json -InputObject __ITEMS__; $mode=__MODE__; $start=__START__; $backup=__BACKUP__
 $f=New-Object Windows.Forms.Form; $f.FormBorderStyle="None"; $f.StartPosition="CenterScreen"; $f.Size=New-Object Drawing.Size(560,310); $f.BackColor=[Drawing.Color]::FromArgb(13,20,35); $f.TopMost=$true; $f.ShowInTaskbar=$false
 $brand=New-Object Windows.Forms.Label; $brand.Text="⬡  NEXTGEN ERP"; $brand.Font=New-Object Drawing.Font("Segoe UI",17,[Drawing.FontStyle]::Bold); $brand.ForeColor=[Drawing.Color]::FromArgb(92,180,255); $brand.Location=New-Object Drawing.Point(34,28); $brand.AutoSize=$true; $f.Controls.Add($brand)
 $tag=New-Object Windows.Forms.Label; $tag.Text="BUSINESS OPERATIONS, EVOLVING"; $tag.Font=New-Object Drawing.Font("Segoe UI",8,[Drawing.FontStyle]::Bold); $tag.ForeColor=[Drawing.Color]::FromArgb(120,143,173); $tag.Location=New-Object Drawing.Point(37,61); $tag.AutoSize=$true; $f.Controls.Add($tag)
@@ -76,7 +76,7 @@ try {
 }
 $f.Close()
 '''
-    ps=ps.replace("__ITEMS__",packed).replace("__MODE__",_psq(mode)).replace("__START__",_psq(launch)).replace("__BACKUP__",_psq(backup))
+    ps=ps.replace("__ITEMS__",_psq(packed)).replace("__MODE__",_psq(mode)).replace("__START__",_psq(launch)).replace("__BACKUP__",_psq(backup))
     file=Path(stage)/"NextGenERP_Update.ps1"; file.write_text(ps,encoding="utf-8")
     subprocess.Popen(["powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-WindowStyle","Hidden","-File",str(file)],creationflags=getattr(subprocess,"CREATE_NEW_PROCESS_GROUP",0))
 
