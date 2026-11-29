@@ -14,7 +14,7 @@ PROTECTED = {"nextgen_erp.db", "settings.json", "workspace.db", "system.db", "se
 BACKUP_HOME = Path(os.getenv("APPDATA", str(Path.home()))) / "NextGenERP" / "update_backups"
 
 def _safe_rel(path):
-    normalized = str(path).replace("\\\\", "/")
+    normalized = str(path).replace("\\", "/")
     p = Path(normalized)
     return not p.is_absolute() and ".." not in p.parts and not p.drive and not normalized.startswith("/") and bool(normalized.strip()) and ":" not in normalized
 
@@ -100,7 +100,7 @@ class UpdateCentreDialog(QDialog):
             for p in BACKUP_HOME.iterdir():
                 m=p/"rollback_manifest.json"
                 if p.is_dir() and m.exists():
-                    try:backup_list.append((p,json.loads(m.read_text(encoding="utf-8")))
+                    try:backup_list.append((p,json.loads(m.read_text(encoding="utf-8"))))
                     except Exception:pass
         backup_list.sort(key=lambda x:x[1].get("created_at",""),reverse=True)
         self.files.addItem("RECOVERY POINTS · "+str(len(backup_list)))
