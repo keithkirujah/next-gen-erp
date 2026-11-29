@@ -408,6 +408,7 @@ class RepairJobDialog(QDialog):
     """Quick intake form for repairs, installations and other device services."""
     def __init__(self, customers, products=None, parent=None):
         super().__init__(parent)
+        self.products=[dict(p) for p in (products or [])]
         self.setWindowTitle("Receive device · Repair or service")
         self.setMinimumSize(650, 630)
         self.resize(760, 760)
