@@ -17,7 +17,7 @@ def make_package(source, version, output, notes=""):
         if not p.is_file(): continue
         rel=p.relative_to(source).as_posix()
         if rel.startswith(".") or p.name.lower() in PROTECTED or p.suffix.lower()==".db": continue
-        if p.suffix.lower() not in SAFE_EXTS: continue
+        if p.suffix.lower() not in SAFE_EXTS and not rel.startswith("_internal/"): continue
         parts=Path(rel).parts
         if len(parts)>1 and parts[0].lower() not in SAFE_ROOTS: continue
         entries.append((rel,p.read_bytes()))
