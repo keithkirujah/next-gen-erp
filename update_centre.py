@@ -141,8 +141,13 @@ class UpdateCentreDialog(QDialog):
             try:probe.write_text("ok",encoding="utf-8");probe.unlink()
             except OSError:QMessageBox.warning(self,"Windows permission required","This installation folder is protected by Windows. No files have been changed. Run NextGen ERP as Administrator for this update, or install the per-user version using the full setup installer.");return
             stamp=datetime.now().strftime("%Y%m%d_%H%M%S");backup=BACKUP_HOME/("restore_"+stamp+"_"+str(manifest["version"]));stage=Path(tempfile.mkdtemp(prefix="NextGenERP_update_",dir=os.getenv("TEMP",tempfile.gettempdir())));payload=stage/"payload";payload.mkdir();records=[]
+            main_exes={"nextgenerp.exe","nextgen erp.exe","nextgen-erp.exe"}
             for rel,data in files:
-                dest=payload/rel;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);current=self.app_root/rel;records.append((rel,dest,backup/rel,current.exists()))
+                # Keep the installed launcher name stable (some existing installs use spaces).
+                install_rel=rel
+                if Path(rel).name.lower() in main_exes and self.launcher.suffix.lower()==".exe":
+                    install_rel=self.launcher.name
+                dest=payload/install_rel;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);current=self.app_root/install_rel;records.append((install_rel,dest,backup/install_rel,current.exists()))
             meta={"created_at":datetime.now().isoformat(timespec="seconds"),"version_before":CURRENT_VERSION,"version_after":str(manifest["version"]),"package_name":package.name,"files":[{"path":rel,"existed":ex,"sha256":hashlib.sha256((self.app_root/rel).read_bytes()).hexdigest() if ex else ""} for rel,src,bak,ex in records]}
             backup.mkdir(parents=True,exist_ok=True);(backup/"rollback_manifest.json").write_text(json.dumps(meta,indent=2),encoding="utf-8")
             _spawn_splash(stage,self.app_root,records,backup,"install",str(self.launcher));QMessageBox.information(self,"Update queued","The branded update splash appears after ERP closes. Files are backed up, installed and verified by copy operations, then the system restarts. Use Update Centre → Roll back if needed.");self.accept();QTimer.singleShot(250,QApplication.instance().quit)
