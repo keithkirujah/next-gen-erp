@@ -460,6 +460,10 @@ class RepairJobDialog(QDialog):
         for product in (products or []):
             self.product.addItem(f'{product["sku"]} · {product["name"]}', int(product["id"]))
 
+        self.scan_code = QLineEdit()
+        self.scan_code.setPlaceholderText("Scan device/product barcode or repair QR here")
+        self.scan_code.setClearButtonEnabled(True)
+        self.scan_code.returnPressed.connect(self._scan_lookup)
         self.phone = QLineEdit()
         self.phone.setPlaceholderText("Customer mobile · e.g. 07… or +254…")
         self.sms_consent = QCheckBox("Customer consents to SMS service updates")
@@ -474,7 +478,7 @@ class RepairJobDialog(QDialog):
         self.fault.setPlaceholderText("Describe the fault or customer request (optional if service is selected)")
         self.notes = QTextEdit()
         self.notes.setMaximumHeight(65)
-        self.notes.setPlaceholderText("Condition, accessories, backup consent; never store passwords")
+        self.notes.setPlaceholderText("Specifications, accessories, condition, backup consent (never store passwords)")
         self.warranty = QLineEdit()
         self.warranty.setPlaceholderText("Optional warranty or condition notes")
         self.received = QDateEdit()
@@ -492,6 +496,7 @@ class RepairJobDialog(QDialog):
         self.cost.setSpecialValueText("KES 0.00 — set later")
         self.cost.setToolTip("Optional intake estimate. Final price can be entered after diagnosis.")
 
+        form.addRow("Scan barcode / ticket", self.scan_code)
         form.addRow("Customer", self.customer)
         form.addRow("Customer phone", self.phone)
         form.addRow("", self.sms_consent)
@@ -501,7 +506,7 @@ class RepairJobDialog(QDialog):
         form.addRow("Serial / IMEI", self.serial)
         form.addRow("Catalogue product (optional)", self.product)
         form.addRow("Fault / customer request", self.fault)
-        form.addRow("Work notes", self.notes)
+        form.addRow("Specifications / accessories / condition", self.notes)
         form.addRow("Warranty / condition", self.warranty)
         form.addRow("Date received", self.received)
         form.addRow("Expected collection", self.collection)
@@ -513,10 +518,43 @@ class RepairJobDialog(QDialog):
         self.work_kind.setToolTip("The system suggests a category based on the selected service. You can change it.")
         self.service_type.currentTextChanged.connect(self._service_type_changed)
         self.product.currentIndexChanged.connect(self._fill_device)
+        self.scan_code.setToolTip("Scan a product barcode/SKU to fill its model, or scan a repair QR to fill customer and device details.")
         buttons = QDialogButtonBox()
         buttons.addButton("Save service ticket", QDialogButtonBox.AcceptRole).clicked.connect(self._accept_if_valid)
         buttons.addButton("Cancel", QDialogButtonBox.RejectRole).clicked.connect(self.reject)
         outer.addWidget(buttons)
+
+    def _scan_lookup(self):
+        raw=self.scan_code.text().strip()
+        if not raw: return
+        import json, base64
+        if raw.startswith("NGREPAIR:"):
+            try:
+                payload=json.loads(base64.urlsafe_b64decode(raw.split(":",1)[1]+"==="))
+                self.customer.setEditText(payload.get("customer",""))
+                self.phone.setText(payload.get("phone",""))
+                self.device.setText(payload.get("device",""))
+                self.serial.setText(payload.get("serial",""))
+                self.notes.setPlainText(payload.get("specs",""))
+                self.fault.setPlainText(payload.get("fault",""))
+                if payload.get("service"): self.service_type.setCurrentText(payload["service"])
+                self.scan_code.clear()
+                return
+            except Exception:
+                QMessageBox.warning(self,"Unreadable repair code","This is not a valid NextGen repair QR.")
+                return
+        product=None
+        for p in self.products:
+            if raw.casefold() in {str(p.get("sku","")).casefold(),str(p.get("barcode","")).casefold()}:
+                product=p; break
+        if product:
+            self.product.setCurrentIndex(self.product.findData(int(product["id"])))
+            self.device.setText(str(product.get("name","")) + ((" "+str(product.get("model",""))) if product.get("model") else ""))
+            specs=" · ".join(x for x in (product.get("brand",""),product.get("model",""),product.get("description","")) if x)
+            if specs: self.notes.setPlainText(specs)
+            self.scan_code.clear()
+        else:
+            QMessageBox.information(self,"Code not found","No product matched this scan. You can still enter device details manually.")
 
     def _fill_customer_phone(self, index):
         contact=self.customer.itemData(index, Qt.UserRole+1) if index >= 0 else ""
