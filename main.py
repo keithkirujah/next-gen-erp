@@ -3546,6 +3546,25 @@ class App(QMainWindow):
                     f"{currency} {r['total']}", f"{currency} {r['paid_total']}", inv, r["created_at"]]
         self._fill_table(table, rows, _sale_row, hide_id=True)
         self.sales_table=table
+        product_photo_preview=QLabel("Select a product to preview its photo")
+        product_photo_preview.setAlignment(Qt.AlignCenter)
+        product_photo_preview.setMinimumHeight(100)
+        product_photo_preview.setMaximumHeight(160)
+        product_photo_preview.setStyleSheet("border:1px dashed #889; border-radius:8px; padding:6px;")
+        def show_catalogue_photo(*_):
+            product_id=self._selected_table_id(table)
+            product_photo_preview.setPixmap(QPixmap())
+            product_photo_preview.setText("No product photo")
+            if product_id is None: return
+            image_row=self.store.operations.conn.execute("SELECT image_b64,filename FROM product_images WHERE product_id=?",(int(product_id),)).fetchone()
+            if not image_row: return
+            import base64
+            pix=QPixmap()
+            if pix.loadFromData(base64.b64decode(image_row["image_b64"])):
+                product_photo_preview.setPixmap(pix.scaled(product_photo_preview.size(),Qt.KeepAspectRatio,Qt.SmoothTransformation))
+                product_photo_preview.setText(image_row["filename"] or "Product image")
+        table.currentCellChanged.connect(show_catalogue_photo)
+        v.addWidget(product_photo_preview)
         v.addWidget(table,1)
         v.addWidget(QLabel("Returns and refunds"))
         return_table=self._table(["RETURN","SALE","CUSTOMER","REFUND","REASON","CREATED","PROCESSED BY"])
