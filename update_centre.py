@@ -52,7 +52,7 @@ def _psq(s): return "'" + str(s).replace("'","''") + "'"
 
 def _spawn_splash(stage, app_root, records, backup, mode, launch):
     """Records contain relative path, staged source, backup source, existed-before flag."""
-    packed=json.dumps([{"rel":r,"src":str(src),"dst":str(Path(app_root)/r),"bak":str(bak),"existed":bool(ex)} for r,src,bak,ex in records])
+    packed=json.dumps([{"rel":r,"src":str(src),"dst":str(Path(app_root)/r),"bak":str(bak),"existed":bool(ex),"restore_exists":bool(restored) if len(item)>4 else bool(ex)} for item in records for r,src,bak,ex,*rest in [item] for restored in (rest[0] if rest else ex,)])
     ps=r'''
 $ErrorActionPreference="Stop"
 Add-Type -AssemblyName System.Windows.Forms
@@ -67,8 +67,8 @@ $bar=New-Object Windows.Forms.ProgressBar; $bar.Location=New-Object Drawing.Poin
 $foot=New-Object Windows.Forms.Label; $foot.Text="Verified files   •   Recovery point   •   Business data protected"; $foot.Font=New-Object Drawing.Font("Segoe UI",8); $foot.ForeColor=[Drawing.Color]::FromArgb(110,132,160); $foot.Location=New-Object Drawing.Point(36,225); $foot.AutoSize=$true; $f.Controls.Add($foot)
 $f.Show(); $f.Refresh()
 try {
- if($mode -eq "install"){ $stat.Text="Creating rollback point..."; $f.Refresh(); New-Item -ItemType Directory -Force -Path $backup|Out-Null; foreach($x in $items){if($x.existed){New-Item -ItemType Directory -Force -Path (Split-Path $x.bak)|Out-Null;Copy-Item -LiteralPath $x.dst -Destination $x.bak -Force}}}
- $n=0;foreach($x in $items){$n++;$bar.Value=$n;$stat.Text="$n / $($items.Count)  ·  $($x.rel)";$f.Refresh();if($mode -eq "install"){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.src -Destination $x.dst -Force}else{if($x.existed -and (Test-Path -LiteralPath $x.bak)){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.bak -Destination $x.dst -Force}elseif(Test-Path -LiteralPath $x.dst){Remove-Item -LiteralPath $x.dst -Force}}}
+ if($mode -eq "install" -or $mode -eq "rollback"){ $stat.Text="Creating recovery point..."; $f.Refresh(); New-Item -ItemType Directory -Force -Path $backup|Out-Null; foreach($x in $items){if($x.existed){New-Item -ItemType Directory -Force -Path (Split-Path $x.bak)|Out-Null;Copy-Item -LiteralPath $x.dst -Destination $x.bak -Force}}}
+ $n=0;foreach($x in $items){$n++;$bar.Value=$n;$stat.Text="$n / $($items.Count)  ·  $($x.rel)";$f.Refresh();if($mode -eq "install"){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.src -Destination $x.dst -Force}else{if($x.restore_exists -and (Test-Path -LiteralPath $x.src)){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.src -Destination $x.dst -Force}elseif(Test-Path -LiteralPath $x.dst){Remove-Item -LiteralPath $x.dst -Force}}}
  $stat.Text="Completed successfully. Restarting NextGen ERP...";$title.Text="Update complete. Welcome back."; $f.Refresh();Start-Sleep -Milliseconds 1000;if($start -and (Test-Path -LiteralPath $start)){Start-Process -FilePath $start}
 } catch {
  $stat.Text="A problem occurred. Restoring previous files...";$title.Text="Recovery mode activated";$f.Refresh();foreach($x in $items){try{if($x.existed -and (Test-Path -LiteralPath $x.bak)){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.bak -Destination $x.dst -Force}elseif(Test-Path -LiteralPath $x.dst){Remove-Item -LiteralPath $x.dst -Force}}catch{}}
@@ -147,7 +147,7 @@ class UpdateCentreDialog(QDialog):
         if QMessageBox.warning(self,"Confirm rollback",f"Restore files from {meta.get('version_before','the previous stable version')}?\\n\\nYour business data is not rolled back. A recovery point of the current version will be made first.",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
         try:
             stamp=datetime.now().strftime("%Y%m%d_%H%M%S");current=BACKUP_HOME/("rollback_current_"+stamp);current.mkdir(parents=True,exist_ok=True)
-            current_records=[(rel,src,current/rel,src.exists()) for rel,src,bak,ex in records]
+            current_records=[(rel,bak,current/rel,src.exists(),bool(ex)) for rel,src,bak,ex in records]
             current_meta={"created_at":datetime.now().isoformat(timespec="seconds"),"version_before":CURRENT_VERSION,"version_after":"Rollback target "+str(meta.get("version_before")),"files":[{"path":rel,"existed":ex} for rel,src,bak,ex in current_records]}
             (current/"rollback_manifest.json").write_text(json.dumps(current_meta,indent=2),encoding="utf-8")
             stage=Path(tempfile.mkdtemp(prefix="NextGenERP_rollback_",dir=os.getenv("TEMP",tempfile.gettempdir())));_spawn_splash(stage,self.app_root,current_records,current,"rollback",str(self.launcher));QMessageBox.information(self,"Rollback staged","The splash screen will restore the chosen version and relaunch NextGen ERP. Business data remains unchanged.");self.accept();QTimer.singleShot(250,QApplication.instance().quit)
