@@ -33,7 +33,8 @@ def inspect_package(package):
         version=str(manifest.get("version","")).strip()
         if not re.fullmatch(r"[0-9A-Za-z.+_-]{1,40}",version): raise ValueError("Invalid version label.")
         files=manifest.get("files")
-        if not isinstance(files,dict) or not files: raise ValueError("Manifest must list files and SHA-256 hashes.")\n        if "NextGenERP.exe" not in files: raise ValueError("Full update package must include the NextGenERP.exe application.")
+        if not isinstance(files,dict) or not files: raise ValueError("Manifest must list files and SHA-256 hashes.")
+        if "NextGenERP.exe" not in files: raise ValueError("Full update package must include the NextGenERP.exe application.")
         verified=[]
         for rel,digest in files.items():
             if not _safe_rel(rel): raise ValueError("Unsafe package path: "+str(rel))
@@ -144,7 +145,11 @@ class UpdateCentreDialog(QDialog):
         for entry in meta.get("files",[]):
             rel=entry.get("path","")
             if not _safe_rel(rel):QMessageBox.critical(self,"Recovery data invalid","Rollback manifest contains an unsafe path.");return
-            \n            saved=folder/rel\n            if entry.get("existed") and not saved.is_file():QMessageBox.critical(self,"Recovery point incomplete",f"Missing saved file: {rel}");return\n            if entry.get("existed") and entry.get("sha256"):\n                if hashlib.sha256(saved.read_bytes()).hexdigest().lower()!=str(entry["sha256"]).lower():QMessageBox.critical(self,"Recovery point corrupted",f"Integrity check failed for {rel}. This backup will not be used.");return\n            records.append((rel,self.app_root/rel,saved,bool(entry.get("existed"))))
+            saved=folder/rel
+            if entry.get("existed") and not saved.is_file():QMessageBox.critical(self,"Recovery point incomplete",f"Missing saved file: {rel}");return
+            if entry.get("existed") and entry.get("sha256"):
+                if hashlib.sha256(saved.read_bytes()).hexdigest().lower()!=str(entry["sha256"]).lower():QMessageBox.critical(self,"Recovery point corrupted",f"Integrity check failed for {rel}. This backup will not be used.");return
+            records.append((rel,self.app_root/rel,saved,bool(entry.get("existed"))))
         if QMessageBox.warning(self,"Confirm rollback",f"Restore files from {meta.get('version_before','the previous stable version')}?\\n\\nYour business data is not rolled back. A recovery point of the current version will be made first.",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
         try:
             stamp=datetime.now().strftime("%Y%m%d_%H%M%S");current=BACKUP_HOME/("rollback_current_"+stamp);current.mkdir(parents=True,exist_ok=True)
