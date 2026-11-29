@@ -3170,6 +3170,15 @@ class App(QMainWindow):
                         msg = (f"{name.text().strip()} was saved.\nSKU: {saved_product['sku']}\n"
                                f"Opening stock: {opening.value():g} {unit.text().strip() or 'each'}")
                         QMessageBox.information(dlg, "Product saved", msg)
+                product_image_id=int(existing["id"]) if editing else int(product_id)
+                if product_image_path.text().strip():
+                    with open(product_image_path.text().strip(),"rb") as image_file:
+                        image_bytes=image_file.read()
+                    if len(image_bytes)>5*1024*1024:
+                        raise ValueError("Product images must be 5 MB or smaller.")
+                    import base64
+                    self.store.operations.conn.execute("INSERT INTO product_images(product_id,image_b64,filename,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(product_id) DO UPDATE SET image_b64=excluded.image_b64,filename=excluded.filename,updated_at=CURRENT_TIMESTAMP",(product_image_id,base64.b64encode(image_bytes).decode("ascii"),os.path.basename(product_image_path.text().strip())))
+                    self.store.operations.conn.commit()
             except (OperationError, ValueError) as exc:
                 QMessageBox.warning(dlg, "Product not saved", str(exc))
                 return
