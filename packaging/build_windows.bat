@@ -65,7 +65,16 @@ if not exist "dist\NextGenERP\NextGenERP.exe" (
 )
 
 echo.
-echo [4/4] Optional Inno Setup installer (skipped if ISCC not installed)...
+echo [4/5] Creating friendly in-app update package...
+%PYEXE% packaging\create_update_package.py --source dist\NextGenERP --version 2.0.0-dev --notes CHANGELOG.md --output dist\NextGenERP-Update.zip
+if errorlevel 1 (
+  echo ERROR: Update ZIP creation failed.
+  pause
+  exit /b 1
+)
+
+echo.
+echo [5/5] Optional Inno Setup installer (skipped if ISCC not installed)...
 if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" (
   "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" packaging\installer.iss
 ) else (
