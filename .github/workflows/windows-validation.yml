@@ -1,6 +1,6 @@
 name: Windows validation and package
 concurrency:
-  group: nextgen-windows-validation
+  group: nextgen-windows-${{ github.ref }}
   cancel-in-progress: true
 on:
   push:
