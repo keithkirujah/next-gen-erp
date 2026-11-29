@@ -51,7 +51,7 @@ echo.
 echo [3/4] Building NextGenERP.exe (this can take several minutes)...
 if exist build rmdir /s /q build
 if exist dist\NextGenERP rmdir /s /q dist\NextGenERP
-%PYEXE% -m PyInstaller --clean --noconfirm --windowed --onedir --name NextGenERP --add-data "assets;assets" --hidden-import update_centre --hidden-import sms_settings_ui --hidden-import sms_service --hidden-import onboarding_tour --hidden-import product_lending_ui --hidden-import operations_ui --hidden-import reportlab.graphics.barcode.qr --hidden-import reportlab.graphics.barcode.code128 main.py
+%PYEXE% -m PyInstaller --clean --noconfirm --windowed --onedir --name NextGenERP --add-data "assets;assets" main.py
 if errorlevel 1 (
   echo ERROR: PyInstaller failed.
   pause
