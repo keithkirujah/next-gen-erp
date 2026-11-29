@@ -7,6 +7,7 @@ from pathlib import Path
 SAFE_EXTS={".py",".json",".svg",".png",".ico",".bat",".md",".exe",".dll",".pyd",".dat",".bin",".qm",".zip",".conf",".txt",".ttf",".woff",".jpg",".jpeg",".webp",".gif",".qss",".xml"}
 SAFE_ROOTS={"assets","profiles","ui","modules","_internal"}
 PROTECTED={"nextgen_erp.db","settings.json","workspace.db","system.db","secrets.json"}
+MAIN_EXES={"nextgenerp.exe","nextgen erp.exe","nextgen-erp.exe"}
 
 def make_package(source, version, output, notes=""):
     source=Path(source).resolve(); output=Path(output).resolve()
@@ -22,8 +23,9 @@ def make_package(source, version, output, notes=""):
         if len(parts)>1 and parts[0].lower() not in SAFE_ROOTS: continue
         entries.append((rel,p.read_bytes()))
     if not entries: raise ValueError("No allowed application files found in source folder.")
-    if "NextGenERP.exe" not in {rel for rel,data in entries}: raise ValueError("Full update requires NextGenERP.exe in the source root.")
-    manifest={"package_type":"full_update","version":version,"files":{rel:hashlib.sha256(data).hexdigest() for rel,data in entries},"release_notes":notes}
+    launchers={rel for rel,data in entries if Path(rel).name.lower() in MAIN_EXES and len(Path(rel).parts)==1}
+    if not launchers: raise ValueError("Full update requires the NextGen ERP launcher in the source root (NextGenERP.exe, Next Gen ERP.exe, or NextGen-ERP.exe).")
+    manifest={"package_type":"full_update","version":version,"files":{rel:hashlib.sha256(data).hexdigest() for rel,data in entries},"release_notes":notes,"launcher_files":sorted(launchers)}
     output.parent.mkdir(parents=True,exist_ok=True)
     with zipfile.ZipFile(output,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=7) as z:
         z.writestr("update_manifest.json",json.dumps(manifest,indent=2))
