@@ -34,18 +34,31 @@ def inspect_package(package):
         if not re.fullmatch(r"[0-9A-Za-z.+_-]{1,40}",version): raise ValueError("Invalid version label.")
         files=manifest.get("files")
         if not isinstance(files,dict) or not files: raise ValueError("Manifest must list files and SHA-256 hashes.")
-        if "NextGenERP.exe" not in files: raise ValueError("Full update package must include the NextGenERP.exe application.")
+        # Normalize common packager variants: some manifests mistakenly include the
+        # payload/ prefix, and Windows builds may name the launcher with spaces.
+        normalized_files={}
+        for raw_rel,digest in files.items():
+            rel=str(raw_rel).replace("\\\\","/")
+            while rel.startswith("./"): rel=rel[2:]
+            if rel.lower().startswith("payload/"): rel=rel[8:]
+            if rel in normalized_files: raise ValueError("Duplicate normalized package path: "+rel)
+            normalized_files[rel]=digest
+        main_exes={"nextgenerp.exe","nextgen erp.exe","nextgen-erp.exe"}
+        if not any(Path(rel).name.lower() in main_exes for rel in normalized_files):
+            raise ValueError("Full update package must include the NextGen ERP application executable.")
         verified=[]
-        for rel,digest in files.items():
+        for rel,digest in normalized_files.items():
             if not _safe_rel(rel): raise ValueError("Unsafe package path: "+str(rel))
-            rp=Path(str(rel).replace("\\","/"))
+            rp=Path(rel)
+            root_exe=(len(rp.parts)==1 and rp.name.lower() in main_exes)
             if (rp.suffix.lower() not in SAFE_EXTS and rp.parts[0].lower()!="_internal") or rp.name.lower() in PROTECTED or rp.suffix.lower()==".db": raise ValueError("Protected or unsupported file: "+str(rel))
             if len(rp.parts)>1 and rp.parts[0].lower() not in SAFE_ROOTS: raise ValueError("Path outside permitted application folders: "+str(rel))
-            payload="payload/"+str(rel).replace("\\","/")
+            if len(rp.parts)==1 and not root_exe and rp.suffix.lower() not in {".md",".txt",".json",".ico"}: raise ValueError("Unsupported file at application root: "+str(rel))
+            payload="payload/"+rel
             if payload not in names: raise ValueError("Missing payload file: "+str(rel))
             data=z.read(payload)
             if not isinstance(digest,str) or hashlib.sha256(data).hexdigest().lower()!=digest.lower(): raise ValueError("SHA-256 mismatch: "+str(rel))
-            verified.append((str(rel),data))
+            verified.append((rel,data))
         notes=z.read("release_notes.md").decode("utf-8",errors="replace") if "release_notes.md" in names else str(manifest.get("release_notes",""))
         return manifest,verified,notes
 
