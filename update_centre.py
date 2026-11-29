@@ -38,7 +38,7 @@ def inspect_package(package):
         # payload/ prefix, and Windows builds may name the launcher with spaces.
         normalized_files={}
         for raw_rel,digest in files.items():
-            rel=str(raw_rel).replace("\\\\","/")
+            rel=str(raw_rel).replace("\\","/")
             while rel.startswith("./"): rel=rel[2:]
             if rel.lower().startswith("payload/"): rel=rel[8:]
             if rel in normalized_files: raise ValueError("Duplicate normalized package path: "+rel)
