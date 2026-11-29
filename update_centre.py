@@ -52,7 +52,7 @@ def _psq(s): return "'" + str(s).replace("'","''") + "'"
 
 def _spawn_splash(stage, app_root, records, backup, mode, launch):
     """Records contain relative path, staged source, backup source, existed-before flag."""
-    packed=json.dumps([{"rel":r,"src":str(src),"dst":str(Path(app_root)/r),"bak":str(bak),"existed":bool(ex),"restore_exists":bool(restored) if len(item)>4 else bool(ex)} for item in records for r,src,bak,ex,*rest in [item] for restored in (rest[0] if rest else ex,)])
+    packed=json.dumps([{"rel":row[0],"src":str(row[1]),"dst":str(Path(app_root)/row[0]),"bak":str(row[2]),"existed":bool(row[3]),"restore_exists":bool(row[4]) if len(row)>4 else bool(row[3])} for row in records])
     ps=r'''
 $ErrorActionPreference="Stop"
 Add-Type -AssemblyName System.Windows.Forms
