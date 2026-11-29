@@ -487,7 +487,7 @@ def render_repair_job(store, job_id, layout="document"):
         serial=val(job["serial_number"]); received=val(job["received_date"] or job["created_at"]); due=val(job["expected_collection_date"]); fault=val(job["reported_fault"]); accessories=val(job["service_notes"]); condition=val(job["warranty_notes"]); service=val(job["service_type"]); kind=val(job["work_kind"])
         identity="<br>".join(val(x) for x in (business["address"],business["phone"],business["email"]) if x)
         logo=_logo_html(business,92)
-        payload={"ticket":str(job["ticket_number"]),"customer":str(job["customer_name"]),"phone":str(job["customer_phone"] if "customer_phone" in job.keys() else ""),"device":str(job["device"]),"serial":str(job["serial_number"] or ""),"specs":str(job["service_notes"] or ""),"fault":str(job["reported_fault"] or ""),"service":str(job["service_type"] or "")}
+        payload={"ticket":str(job["ticket_number"]),"customer":str(job["customer_name"]),"phone":str(job["customer_phone"] if "customer_phone" in job.keys() else ""),"device":str(job["device"]),"serial":str(job["serial_number"] or ""),"specs":str(job["service_notes"] or ""),"fault":str(job["reported_fault"] or ""),"service":str(job["service_type"] or ""),"sms_consent":bool(job["sms_consent"] if "sms_consent" in job.keys() else 0)}
         import base64,json
         code="NGREPAIR:"+base64.urlsafe_b64encode(json.dumps(payload,ensure_ascii=False).encode()).decode().rstrip("=")
         qr_html=""
