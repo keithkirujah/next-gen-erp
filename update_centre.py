@@ -122,6 +122,9 @@ class UpdateCentreDialog(QDialog):
         confirm=QMessageBox.question(self,"Upgrade safely",f"Install version {manifest.get('version')}?\\n\\n• {len(files)} application files update\\n• Current files saved to a recovery point first\\n• Business databases/settings are excluded\\n• Failed updates automatically restore old files",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)
         if confirm!=QMessageBox.Yes:return
         try:
+            probe=self.app_root/(".nextgen_update_permission_test_"+str(os.getpid()))
+            try:probe.write_text("ok",encoding="utf-8");probe.unlink()
+            except OSError:QMessageBox.warning(self,"Windows permission required","This installation folder is protected by Windows. No files have been changed. Run NextGen ERP as Administrator for this update, or install the per-user version using the full setup installer.");return
             stamp=datetime.now().strftime("%Y%m%d_%H%M%S");backup=BACKUP_HOME/("restore_"+stamp+"_"+str(manifest["version"]));stage=Path(tempfile.mkdtemp(prefix="NextGenERP_update_",dir=os.getenv("TEMP",tempfile.gettempdir())));payload=stage/"payload";payload.mkdir();records=[]
             for rel,data in files:
                 dest=payload/rel;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);current=self.app_root/rel;records.append((rel,dest,backup/rel,current.exists()))
