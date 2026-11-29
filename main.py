@@ -2864,6 +2864,12 @@ class App(QMainWindow):
 
 
     def inventory_page(self):
+        if str(self.role).strip().lower() not in {"admin","administrator"}:
+            w,v=self.page_container("Stock & Catalogue","Restricted administrator workspace")
+            panel=self.panel(); lay=QVBoxLayout(panel); lay.setContentsMargins(24,24,24,24)
+            title=QLabel("Catalogue access is restricted"); title.setStyleSheet("font-size:16pt;font-weight:700")
+            lay.addWidget(title); lay.addWidget(QLabel("Only administrators can browse and search the complete stock catalogue. Ask an administrator for a stock lookup or product change."))
+            v.addWidget(panel); v.addStretch(); return w
         w,v=self.page_container("Stock & Catalogue","Track laptops, phones, spares, accessories and networking equipment. Sales and purchase receipts update stock through audited movements.")
         actions=QHBoxLayout()
         tools=QHBoxLayout()
@@ -3558,7 +3564,7 @@ class App(QMainWindow):
         if "manage_inventory" in permissions:
             part=QPushButton("Issue part from stock"); part.clicked.connect(self.issue_repair_part); bar.addWidget(part)
         if "manage_finance" in permissions:
-            payment=QPushButton("Record payment"); payment.clicked.connect(self.record_repair_payment); bar.addWidget(payment)
+            payment=QPushButton("Charge / record payment"); payment.setToolTip("Record money received; defaults to the full outstanding balance."); payment.clicked.connect(self.record_repair_payment); bar.addWidget(payment)
         if "delete" in permissions:
             cancel=QPushButton("Cancel ticket"); cancel.clicked.connect(self.cancel_repair_ticket); bar.addWidget(cancel)
         if "print" in permissions:
@@ -3566,13 +3572,20 @@ class App(QMainWindow):
             print_intake=QPushButton("Reprint intake tickets"); print_intake.clicked.connect(self.print_repair_intake_tickets); bar.addWidget(print_intake)
         refresh=QPushButton("↻ Refresh"); refresh.clicked.connect(lambda:self.reload_page("Repair Tickets")); bar.addWidget(refresh)
         bar.addStretch(); v.addLayout(bar)
-        note=QLabel("Parts are taken from on-hand inventory when issued. A technician’s pre-tax estimate must be approved before work and parts can proceed. Collection requires the final balance to be paid.")
+        note=QLabel("Simple workflow: receive device → diagnose & quote → approve → repair → mark ready → collect. Search by customer, device, ticket, serial or status. Payments show the remaining balance.")
         note.setWordWrap(True); note.setStyleSheet(f"color:{self.palette['muted']};padding:10px;background:{self.palette['panel2']};border-radius:8px;"); v.addWidget(note)
         currency=self.store.setting("business_currency","KES - Kenyan Shilling").split(" - ",1)[0]
         table=self._table(["ID","TICKET","CUSTOMER","DEVICE / PRODUCT","WORK","SERVICE TYPE","STATUS","EST. COST","TOTAL","PAID","RECEIVED","EXPECTED COLLECTION"])
         rows=self.store.operations.repair_jobs()
         self._fill_table(table,rows,lambda r:[r["id"],r["ticket_number"],r["customer_name"],r["device"],r["work_kind"],r["service_type"],r["status"],f"{currency} {r['estimate_amount']}",f"{currency} {r['total']}",f"{currency} {r['paid_total']}",r["received_date"],r["expected_collection_date"]],hide_id=True)
         table.currentCellChanged.connect(lambda *_:self.refresh_repair_details())
+        search_row=QHBoxLayout(); repair_search=QLineEdit(); repair_search.setPlaceholderText("Search customer name, device, ticket, serial, service or status…"); repair_search.setClearButtonEnabled(True); search_row.addWidget(repair_search,1); v.insertLayout(v.indexOf(table),search_row)
+        def filter_repair_rows(text):
+            term=text.strip().casefold()
+            for row in range(table.rowCount()):
+                values=[table.item(row,col).text().casefold() if table.item(row,col) else "" for col in range(table.columnCount())]
+                table.setRowHidden(row,bool(term) and not any(term in value for value in values))
+        repair_search.textChanged.connect(filter_repair_rows)
         self.repair_jobs_table=table
         v.addWidget(table,1)
         details=QGridLayout(); details.setSpacing(14)
