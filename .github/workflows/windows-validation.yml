@@ -31,6 +31,11 @@ jobs:
         shell: pwsh
         run: |
           if (!(Test-Path "dist/NextGenERP/NextGenERP.exe")) { throw "Expected app executable not found" }
+      - name: Inspect installed-version updater rules
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://raw.githubusercontent.com/keithkirujah/next-gen-erp/main/issue.zip" -OutFile issue_snapshot.zip
+          .venv\Scripts\python.exe -c "import zipfile; z=zipfile.ZipFile('issue_snapshot.zip'); names=[n for n in z.namelist() if n.endswith('update_centre.py')]; print('UPDATER FILES:', names); p=next((n for n in names if n.endswith('issue/update_centre.py')), names[0] if names else None); assert p, 'Installed updater not found in issue.zip'; s=z.read(p).decode('utf-8',errors='replace').splitlines(); keys=('SAFE_EXTS','main_exes','inspect_package','Protected or unsupported file','PROTECTED'); [print(f'{i+1}: {line}') for i,line in enumerate(s) if any(k in line for k in keys)]; print('--- VALIDATOR CONTEXT ---'); hits=[i for i,line in enumerate(s) if 'Protected or unsupported file' in line or 'def inspect_package' in line]; [print('\n'.join(f'{j+1}: {s[j]}' for j in range(max(0,i-12),min(len(s),i+30)))) for i in hits]"
       - name: Create in-app update package
         run: .venv\Scripts\python.exe packaging\create_update_package.py --source dist\NextGenERP --version 2.0.0-dev --notes CHANGELOG.md --output dist\NextGenERP-Update.zip
       - name: Upload in-system updater ZIP only
