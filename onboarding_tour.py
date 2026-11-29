@@ -157,6 +157,47 @@ class GuidedTourDialog(QDialog):
             steps.append(("TEAM & ACCESS", "Give people the right access — not everyone all access",
                 "User Management controls employee accounts, roles, activation and lending authority. Role Permissions and Module Manager control which capabilities and workspaces are available to each role.",
                 "Employee lending authority is a per-transaction approval ceiling. It is separate from the customer's overall credit limit. Above-limit approvals require a different authorised manager's credentials and are audited."))
+        # Add a page-by-page walkthrough for every destination available in this user's sidebar.
+        # Earlier steps are richer tutorials for the main retail/service flows; don't duplicate them.
+        covered = {"Inventory", "Sales", "Point of Sale", "CRM", "Product Lending", "Repair Tickets",
+                   "Purchases", "Finance", "Reports"}
+        page_help = {
+            "Dashboard": ("Start here", "The dashboard is a quick pulse of your operation. Use its cards to identify items needing attention, then open the relevant workspace to verify and act on the underlying records."),
+            "Returns": ("Handle a return or exchange", "Find the original sale, confirm the item and reason, inspect its condition, then record the refund, exchange or stock disposition. Do not put defective stock back into saleable inventory."),
+            "Quotes": ("Prepare an estimate before committing", "Create a customer quote with the correct items, quantities, pricing and expiry. Review it with the customer; convert or record acceptance only after approval."),
+            "User Management": ("Manage accounts and responsibilities", "Create or disable accounts, assign roles and set per-user authority. Use unique logins; disable former staff rather than sharing passwords. Changes to permissions should be deliberate and audited."),
+            "Role Permissions": ("Control what each role can do", "Review the capabilities granted to each role. Give staff the minimum they need; test changes with a non-admin account before relying on them."),
+            "Module Manager": ("Choose the workspaces your business needs", "Enable the modules that match your business. Dependencies and existing records can limit removal; disabling a module should not be treated as deleting its data."),
+            "Feature Store": ("Discover and activate optional tools", "Review available optional capabilities and their requirements. Only activate features you understand and intend to use; confirm the right roles can access them."),
+            "Integrations": ("Connect external services carefully", "Set up optional integrations, verify credentials and connection status, and test using a safe test transaction. Keep API keys private and never share them in chat or screenshots."),
+            "System Settings": ("Set business identity and operating defaults", "Configure the legal/trading name, contacts, logo, tax and preferences. Check that invoices and receipts reflect the correct business details after saving."),
+            "Database and Backup": ("Protect and recover your business records", "Run a backup, choose a separate drive or cloud-synced destination, check the backup history, and periodically verify that a restore can be performed. Restoring replaces current records, so always keep a fresh safety backup."),
+            "Settings": ("Configure system behaviour", "Use this area for settings that shape the daily workflow. Read each option's description, save changes, and test the result in a small sample before using it for live business."),
+            "HR & Payroll": ("Maintain staff and payroll records", "Keep employee details, pay items, attendance and payroll periods accurate. Review calculations and approvals before finalising or paying a payroll run."),
+            "Batches & Expiry": ("Track batch stock and expiry risk", "Record batch identifiers, expiry dates and quantities on receipt. Use alerts to identify items that should be sold first, quarantined or removed from sale according to policy."),
+            "Menu & Recipes": ("Manage recipes and ingredient use", "Maintain menu items, recipe quantities and ingredient costs. Check recipe yields and stock deductions before relying on costing or availability."),
+            "Students & Enrolment": ("Manage learner records and enrolment", "Keep student identities, programme, enrolment status and required records complete. Confirm changes with the responsible administrator before altering official enrolment data."),
+            "Fees & Billing": ("Track fees and payment balances", "Create charges for the correct learner/customer, record confirmed payments with references, and review arrears. Never record a payment as received until it is confirmed."),
+            "Classes & Timetable": ("Plan classes and schedules", "Set classes, instructors, locations and periods. Check for clashes and publish the final timetable only after the responsible staff confirm it."),
+            "Library": ("Track library items and circulation", "Catalogue items with identifiers and condition. Record loans and returns against the correct member; inspect returned items and note damage or missing pieces."),
+            "Job Cards": ("Manage work orders and service tasks", "Create a job card with a clear scope, assigned technician, required materials and status. Record completion and any customer approval before closing the job."),
+            "Fleet & Assets": ("Track vehicles and business assets", "Register each asset with a unique identifier, location, assigned person and service history. Record inspections, maintenance and transfers so its history remains traceable"),
+        }
+        sidebar_pages = list(getattr(self.window, "nav", {}).keys())
+        admin_pages = ["User Management", "Role Permissions", "Module Manager", "Feature Store", "Integrations", "System Settings", "Database and Backup"]
+        if role == "Admin":
+            sidebar_pages.extend(admin_pages)
+        elif role == "Manager" or "manage_users" in self.store.role_permissions(role):
+            sidebar_pages.append("Database and Backup")
+            sidebar_pages.append("User Management")
+        seen = set()
+        for page in sidebar_pages:
+            if page in seen or page in covered:
+                continue
+            seen.add(page)
+            eyebrow, body = page_help.get(page, ("How to use this workspace", f"{page} is a configurable workspace. Use its search and filters to find the right record, check details before editing, save only confirmed changes, and review the resulting history or status."))
+            steps.append((f"PAGE GUIDE · {page.upper()}", eyebrow, body,
+                          f"Before making a live change, confirm the record and its context. If unsure, use a test record or ask your administrator."))
         steps.extend([
             ("SETTINGS", "Make the system fit the way you work",
              "System Settings contains business identity, preferences, printing and other configuration. Keep the business logo and contact information accurate so customer-facing documents identify the correct business.",
