@@ -3021,6 +3021,15 @@ class App(QMainWindow):
         brand = QLineEdit(str(existing["brand"]) if editing else "")
         model = QLineEdit(str(existing["model"]) if editing else "")
         supplier_code = QLineEdit(str(existing["supplier_code"]) if editing else "")
+        product_image_path=QLineEdit()
+        product_image_path.setReadOnly(True)
+        product_image_path.setPlaceholderText("Optional product photo")
+        choose_image=QPushButton("Choose image…")
+        image_row=QWidget(); image_layout=QHBoxLayout(image_row); image_layout.setContentsMargins(0,0,0,0); image_layout.addWidget(product_image_path,1); image_layout.addWidget(choose_image)
+        def pick_product_image():
+            path,_=QFileDialog.getOpenFileName(dlg,"Choose product image","","Images (*.png *.jpg *.jpeg *.webp *.bmp)")
+            if path: product_image_path.setText(path)
+        choose_image.clicked.connect(pick_product_image)
         unit = QLineEdit(str(existing["unit"]) if editing else "each")
         currency = self.store.setting("business_currency", "KES - Kenyan Shilling").split(" - ", 1)[0]
         selling = QDoubleSpinBox(); selling.setDecimals(2); selling.setMaximum(999999999999.99); selling.setPrefix(currency + " ")
@@ -3087,6 +3096,7 @@ class App(QMainWindow):
         add_row("barcode", "Barcode", barcode)
         add_row("name", "Product name", name)
         add_row("description", "Description", description)
+        form.addRow("Product image (optional)",image_row)
         add_row("brand", "Brand", brand)
         add_row("model", "Model", model)
         add_row("category", "Category", category)
