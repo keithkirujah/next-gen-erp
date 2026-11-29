@@ -2,7 +2,7 @@
 import json, hashlib, os, re, subprocess, tempfile, zipfile, sys
 from pathlib import Path
 from datetime import datetime
-from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFileDialog, QListWidget, QMessageBox, QPlainTextEdit, QProgressBar, QInputDialog
+from PySide6.QtWidgets import QApplication, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFileDialog, QListWidget, QMessageBox, QPlainTextEdit, QProgressBar, QInputDialog
 from PySide6.QtCore import QTimer
 
 CURRENT_VERSION = "2.0.0-dev"
@@ -172,15 +172,22 @@ class UpdateCentreDialog(QDialog):
             if entry.get("existed") and not saved.is_file():QMessageBox.critical(self,"Recovery point incomplete",f"Missing saved file: {rel}");return
             if entry.get("existed") and entry.get("sha256"):
                 if hashlib.sha256(saved.read_bytes()).hexdigest().lower()!=str(entry["sha256"]).lower():QMessageBox.critical(self,"Recovery point corrupted",f"Integrity check failed for {rel}. This backup will not be used.");return
-            records.append((rel,self.app_root/rel,saved,bool(entry.get("existed"))))
+            current_file=self.app_root/rel
+            records.append((rel,saved,current_file,bool(current_file.is_file()),bool(entry.get("existed"))))
+        if not records:QMessageBox.information(self,"Empty recovery point","This recovery point contains no application files.");return
         if QMessageBox.warning(self,"Confirm rollback",f"Restore files from {meta.get('version_before','the previous stable version')}?\\n\\nYour business data is not rolled back. A recovery point of the current version will be made first.",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
         try:
             probe=self.app_root/(".nextgen_rollback_permission_test_"+str(os.getpid()))
             try:probe.write_text("ok",encoding="utf-8");probe.unlink()
             except OSError:QMessageBox.warning(self,"Windows permission required","This installation folder is protected. No files have been changed. Run NextGen ERP as Administrator, or use the per-user installation.");return
             stamp=datetime.now().strftime("%Y%m%d_%H%M%S");current=BACKUP_HOME/("rollback_current_"+stamp);current.mkdir(parents=True,exist_ok=True)
-            current_records=[(rel,bak,current/rel,src.exists(),bool(ex)) for rel,src,bak,ex in records]
-            current_meta={"created_at":datetime.now().isoformat(timespec="seconds"),"version_before":CURRENT_VERSION,"version_after":"Rollback target "+str(meta.get("version_before")),"files":[{"path":rel,"existed":ex,"sha256":hashlib.sha256((self.app_root/rel).read_bytes()).hexdigest() if ex else ""} for rel,src,bak,ex in current_records]}
+            # The splash backs up the currently installed files into this new recovery
+            # point, then copies the selected recovery files into the installation.
+            rollback_records=[(rel,restore_src,current/rel,current_exists,restore_exists) for rel,restore_src,current_file,current_exists,restore_exists in records]
+            current_meta={"created_at":datetime.now().isoformat(timespec="seconds"),"version_before":CURRENT_VERSION,"version_after":"Rollback target "+str(meta.get("version_before")),"files":[{"path":rel,"existed":current_exists,"sha256":hashlib.sha256(current_file.read_bytes()).hexdigest() if current_exists else ""} for rel,restore_src,current_file,current_exists,restore_exists in records]}
             (current/"rollback_manifest.json").write_text(json.dumps(current_meta,indent=2),encoding="utf-8")
-            stage=Path(tempfile.mkdtemp(prefix="NextGenERP_rollback_",dir=os.getenv("TEMP",tempfile.gettempdir())));_spawn_splash(stage,self.app_root,current_records,current,"rollback",str(self.launcher));QMessageBox.information(self,"Rollback staged","The splash screen will restore the chosen version and relaunch NextGen ERP. Business data remains unchanged.");self.accept();QTimer.singleShot(250,QApplication.instance().quit)
+            stage=Path(tempfile.mkdtemp(prefix="NextGenERP_rollback_",dir=os.getenv("TEMP",tempfile.gettempdir())))
+            _spawn_splash(stage,self.app_root,rollback_records,current,"rollback",str(self.launcher))
+            QMessageBox.information(self,"Rollback staged","The recovery process will restore the selected application files and relaunch NextGen ERP. Business data remains unchanged.")
+            self.accept();QTimer.singleShot(250,QApplication.instance().quit)
         except Exception as e:QMessageBox.critical(self,"Rollback could not be staged",str(e))
