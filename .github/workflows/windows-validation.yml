@@ -26,7 +26,7 @@ jobs:
       - name: Verify dependency health
         run: .venv\Scripts\python.exe -m pip check
       - name: Build packaged Windows application
-        run: .venv\Scripts\python.exe -m PyInstaller --clean --noconfirm --windowed --onedir --name NextGenERP --add-data "assets;assets" --hidden-import update_centre --hidden-import sms_settings_ui --hidden-import sms_service --hidden-import onboarding_tour --hidden-import product_lending_ui --hidden-import operations_ui --hidden-import reportlab.graphics.barcode.qr --hidden-import reportlab.graphics.barcode.code128 main.py
+        run: .venv\Scripts\python.exe -m PyInstaller --clean --noconfirm --windowed --onedir --name NextGenERP --add-data "assets;assets" main.py
       - name: Verify one-folder build
         shell: pwsh
         run: |
