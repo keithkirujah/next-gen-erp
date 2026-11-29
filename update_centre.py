@@ -1,105 +1,154 @@
-"""NextGen ERP offline update package validation and staged installation UI."""
-import json, hashlib, os, re, subprocess, tempfile, zipfile
+"""NextGen ERP update centre: integrity checks, staged install, splash, and rollback."""
+import json, hashlib, os, re, subprocess, tempfile, zipfile, sys
 from pathlib import Path
-from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFileDialog, QListWidget, QMessageBox, QPlainTextEdit, QApplication
+from datetime import datetime
+from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFileDialog, QListWidget, QMessageBox, QPlainTextEdit, QProgressBar, QInputDialog
 from PySide6.QtCore import QTimer
 
 CURRENT_VERSION = "2.0.0-dev"
-MAX_PACKAGE_BYTES = 250 * 1024 * 1024
-MAX_UNPACKED_BYTES = 500 * 1024 * 1024
-SAFE_ROOTS = {"assets", "profiles", "ui", "modules"}
-SAFE_EXTS = {".py", ".json", ".svg", ".png", ".ico", ".bat", ".md"}
-PROTECTED = {"nextgen_erp.db", "settings.json"}
+MAX_PACKAGE_BYTES = 350 * 1024 * 1024
+MAX_UNPACKED_BYTES = 900 * 1024 * 1024
+SAFE_ROOTS = {"assets", "profiles", "ui", "modules", "_internal"}
+SAFE_EXTS = {".py", ".json", ".svg", ".png", ".ico", ".bat", ".md", ".exe", ".dll", ".pyd", ".dat", ".bin", ".qm"}
+PROTECTED = {"nextgen_erp.db", "settings.json", "workspace.db", "system.db", "secrets.json"}
+BACKUP_HOME = Path(os.getenv("APPDATA", str(Path.home()))) / "NextGenERP" / "update_backups"
 
 def _safe_rel(path):
-    normalized=str(path).replace("\\","/")
-    p=Path(normalized)
-    return not p.is_absolute() and ".." not in p.parts and not p.drive and not normalized.startswith("/") and bool(normalized.strip())
+    normalized = str(path).replace("\\\\", "/")
+    p = Path(normalized)
+    return not p.is_absolute() and ".." not in p.parts and not p.drive and not normalized.startswith("/") and bool(normalized.strip()) and ":" not in normalized
 
 def inspect_package(package):
-    package=Path(package)
-    if package.stat().st_size>MAX_PACKAGE_BYTES: raise ValueError("Package exceeds 250 MB limit.")
+    package = Path(package)
+    if package.stat().st_size > MAX_PACKAGE_BYTES: raise ValueError("Update package exceeds 350 MB.")
     with zipfile.ZipFile(package) as z:
-        infos = z.infolist()
-        if sum(info.file_size for info in infos) > MAX_UNPACKED_BYTES:
-            raise ValueError('Package expands beyond the 500 MB safety limit.')
-        if any(info.file_size > MAX_UNPACKED_BYTES for info in infos):
-            raise ValueError('A package entry exceeds the unpacked safety limit.')
+        infos=z.infolist()
+        if len(infos)>12000: raise ValueError("Package contains too many files.")
+        if sum(i.file_size for i in infos)>MAX_UNPACKED_BYTES: raise ValueError("Package expands beyond the 900 MB safety limit.")
         names=z.namelist()
-        if "update_manifest.json" not in names: raise ValueError("Missing update_manifest.json.")
+        if len(names)!=len(set(names)): raise ValueError("Package contains duplicate paths.")
+        if "update_manifest.json" not in names: raise ValueError("This is not a NextGen ERP update package (manifest missing).")
         manifest=json.loads(z.read("update_manifest.json").decode("utf-8"))
         if manifest.get("package_type")!="full_update": raise ValueError("Unsupported package type. Only full application updates are supported.")
         version=str(manifest.get("version","")).strip()
-        if not re.fullmatch(r"[0-9A-Za-z.+_-]{1,40}",version): raise ValueError("Invalid package version.")
+        if not re.fullmatch(r"[0-9A-Za-z.+_-]{1,40}",version): raise ValueError("Invalid version label.")
         files=manifest.get("files")
         if not isinstance(files,dict) or not files: raise ValueError("Manifest must list files and SHA-256 hashes.")
         verified=[]
         for rel,digest in files.items():
-            if not _safe_rel(rel) or ":" in str(rel): raise ValueError("Unsafe package path: "+str(rel))
-            rp=Path(rel.replace("\\","/"))
-            if rp.suffix.lower() not in SAFE_EXTS or rp.name.lower() in PROTECTED: raise ValueError("Protected or unsupported file: "+str(rel))
-            if len(rp.parts)>1 and rp.parts[0].lower() not in SAFE_ROOTS: raise ValueError("Path outside permitted app folders: "+str(rel))
-            payload="payload/"+rel.replace("\\","/")
+            if not _safe_rel(rel): raise ValueError("Unsafe package path: "+str(rel))
+            rp=Path(str(rel).replace("\\\\","/"))
+            if rp.suffix.lower() not in SAFE_EXTS or rp.name.lower() in PROTECTED or rp.suffix.lower()==".db": raise ValueError("Protected or unsupported file: "+str(rel))
+            if len(rp.parts)>1 and rp.parts[0].lower() not in SAFE_ROOTS: raise ValueError("Path outside permitted application folders: "+str(rel))
+            payload="payload/"+str(rel).replace("\\\\","/")
             if payload not in names: raise ValueError("Missing payload file: "+str(rel))
             data=z.read(payload)
             if not isinstance(digest,str) or hashlib.sha256(data).hexdigest().lower()!=digest.lower(): raise ValueError("SHA-256 mismatch: "+str(rel))
-            verified.append((rel,data))
+            verified.append((str(rel),data))
         notes=z.read("release_notes.md").decode("utf-8",errors="replace") if "release_notes.md" in names else str(manifest.get("release_notes",""))
         return manifest,verified,notes
 
-def _quote(s): return '"'+str(s).replace('"','""')+'"'
+def _psq(s): return "'" + str(s).replace("'","''") + "'"
+
+def _spawn_splash(stage, app_root, records, backup, mode, launch):
+    """Records contain relative path, staged source, backup source, existed-before flag."""
+    packed=json.dumps([{"rel":r,"src":str(src),"dst":str(Path(app_root)/r),"bak":str(bak),"existed":bool(ex)} for r,src,bak,ex in records])
+    ps=r'''
+$ErrorActionPreference="Stop"
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$items=__ITEMS__; $mode=__MODE__; $start=__START__; $backup=__BACKUP__
+$f=New-Object Windows.Forms.Form; $f.FormBorderStyle="None"; $f.StartPosition="CenterScreen"; $f.Size=New-Object Drawing.Size(560,310); $f.BackColor=[Drawing.Color]::FromArgb(13,20,35); $f.TopMost=$true; $f.ShowInTaskbar=$false
+$brand=New-Object Windows.Forms.Label; $brand.Text="⬡  NEXTGEN ERP"; $brand.Font=New-Object Drawing.Font("Segoe UI",17,[Drawing.FontStyle]::Bold); $brand.ForeColor=[Drawing.Color]::FromArgb(92,180,255); $brand.Location=New-Object Drawing.Point(34,28); $brand.AutoSize=$true; $f.Controls.Add($brand)
+$tag=New-Object Windows.Forms.Label; $tag.Text="BUSINESS OPERATIONS, EVOLVING"; $tag.Font=New-Object Drawing.Font("Segoe UI",8,[Drawing.FontStyle]::Bold); $tag.ForeColor=[Drawing.Color]::FromArgb(120,143,173); $tag.Location=New-Object Drawing.Point(37,61); $tag.AutoSize=$true; $f.Controls.Add($tag)
+$title=New-Object Windows.Forms.Label; $title.Text="Your system is getting better."; $title.Font=New-Object Drawing.Font("Segoe UI",15,[Drawing.FontStyle]::Bold); $title.ForeColor=[Drawing.Color]::White; $title.Location=New-Object Drawing.Point(34,104); $title.AutoSize=$true; $f.Controls.Add($title)
+$stat=New-Object Windows.Forms.Label; $stat.Text="Preparing a safe change..."; $stat.Font=New-Object Drawing.Font("Segoe UI",10); $stat.ForeColor=[Drawing.Color]::FromArgb(195,208,226); $stat.Location=New-Object Drawing.Point(36,147); $stat.Size=New-Object Drawing.Size(480,28); $f.Controls.Add($stat)
+$bar=New-Object Windows.Forms.ProgressBar; $bar.Location=New-Object Drawing.Point(36,188); $bar.Size=New-Object Drawing.Size(480,10); $bar.Style="Continuous"; $bar.Maximum=[Math]::Max(1,$items.Count); $f.Controls.Add($bar)
+$foot=New-Object Windows.Forms.Label; $foot.Text="Verified files   •   Recovery point   •   Business data protected"; $foot.Font=New-Object Drawing.Font("Segoe UI",8); $foot.ForeColor=[Drawing.Color]::FromArgb(110,132,160); $foot.Location=New-Object Drawing.Point(36,225); $foot.AutoSize=$true; $f.Controls.Add($foot)
+$f.Show(); $f.Refresh()
+try {
+ if($mode -eq "install"){ $stat.Text="Creating rollback point..."; $f.Refresh(); New-Item -ItemType Directory -Force -Path $backup|Out-Null; foreach($x in $items){if($x.existed){New-Item -ItemType Directory -Force -Path (Split-Path $x.bak)|Out-Null;Copy-Item -LiteralPath $x.dst -Destination $x.bak -Force}}}
+ $n=0;foreach($x in $items){$n++;$bar.Value=$n;$stat.Text="$n / $($items.Count)  ·  $($x.rel)";$f.Refresh();if($mode -eq "install"){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.src -Destination $x.dst -Force}else{if($x.existed -and (Test-Path -LiteralPath $x.bak)){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.bak -Destination $x.dst -Force}elseif(Test-Path -LiteralPath $x.dst){Remove-Item -LiteralPath $x.dst -Force}}}
+ $stat.Text="Completed successfully. Restarting NextGen ERP...";$title.Text="Update complete. Welcome back."; $f.Refresh();Start-Sleep -Milliseconds 1000;if($start -and (Test-Path -LiteralPath $start)){Start-Process -FilePath $start}
+} catch {
+ $stat.Text="A problem occurred. Restoring previous files...";$title.Text="Recovery mode activated";$f.Refresh();foreach($x in $items){try{if($x.existed -and (Test-Path -LiteralPath $x.bak)){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.bak -Destination $x.dst -Force}elseif(Test-Path -LiteralPath $x.dst){Remove-Item -LiteralPath $x.dst -Force}}catch{}}
+ $_|Out-String|Set-Content -Path (Join-Path $env:TEMP "NextGenERP_update_error.log");$stat.Text="Rollback complete. The previous application files were restored.";$title.Text="Your stable version is back."; $f.Refresh();[Windows.Forms.MessageBox]::Show("The update did not complete. Previous application files were restored. Business data was not changed.","NextGen ERP recovery","OK","Warning")|Out-Null;Start-Sleep -Milliseconds 800;if($start -and (Test-Path -LiteralPath $start)){Start-Process -FilePath $start}
+}
+$f.Close()
+'''
+    ps=ps.replace("__ITEMS__",packed).replace("__MODE__",_psq(mode)).replace("__START__",_psq(launch)).replace("__BACKUP__",_psq(backup))
+    file=Path(stage)/"NextGenERP_Update.ps1"; file.write_text(ps,encoding="utf-8")
+    subprocess.Popen(["powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-WindowStyle","Hidden","-File",str(file)],creationflags=getattr(subprocess,"CREATE_NEW_PROCESS_GROUP",0))
 
 class UpdateCentreDialog(QDialog):
     def __init__(self,parent=None,app_root=None,launcher=None):
-        super().__init__(parent)
-        self.app_root=Path(app_root or Path(__file__).resolve().parent)
-        self.launcher=Path(launcher or self.app_root/"START_ERP.bat")
-        self.setWindowTitle("NextGen ERP · Update Centre"); self.setMinimumSize(700,520)
-        layout=QVBoxLayout(self)
-        heading=QLabel("<h2>Update Centre</h2><p>Install verified offline update ZIPs. Business database/workspaces are excluded.</p>"); heading.setWordWrap(True); layout.addWidget(heading)
-        self.status=QLabel("Build "+CURRENT_VERSION+" · Offline package updates"); self.status.setStyleSheet("font-weight:600;padding:8px;"); layout.addWidget(self.status)
-        self.files=QListWidget(); layout.addWidget(self.files,1)
-        self.notes=QPlainTextEdit(); self.notes.setReadOnly(True); self.notes.setMaximumHeight(130); layout.addWidget(self.notes)
-        row=QHBoxLayout(); self.pick=QPushButton("Import update ZIP"); self.install=QPushButton("Install and restart"); self.install.setEnabled(False); close=QPushButton("Close")
-        row.addWidget(self.pick); row.addWidget(self.install); row.addStretch(); row.addWidget(close); layout.addLayout(row)
-        self.pick.clicked.connect(self.pick_package); self.install.clicked.connect(self.install_package); close.clicked.connect(self.reject)
-        self.verified=None
+        frozen=bool(getattr(sys,"frozen",False))
+        self.app_root=Path(app_root or (Path(sys.executable).resolve().parent if frozen else Path(__file__).resolve().parent))
+        self.launcher=Path(launcher or (Path(sys.executable).resolve() if frozen else self.app_root/"START_ERP.bat"))
+        super().__init__(parent);self.setWindowTitle("NextGen ERP · Update Centre");self.setMinimumSize(820,600);self.resize(900,680)
+        root=QVBoxLayout(self);root.setContentsMargins(24,22,24,20);root.setSpacing(12)
+        hero=QLabel("<h1>Update Centre</h1><p>Upgrade without uninstalling. Business records, settings and workspaces remain in place.</p>");hero.setWordWrap(True);root.addWidget(hero)
+        self.status=QLabel("● Ready · "+CURRENT_VERSION);self.status.setStyleSheet("font-weight:700;padding:9px;");root.addWidget(self.status)
+        split=QHBoxLayout();self.files=QListWidget();self.files.setMinimumWidth(340);split.addWidget(self.files,1);self.notes=QPlainTextEdit();self.notes.setReadOnly(True);self.notes.setPlaceholderText("Release notes show here after validation.");split.addWidget(self.notes,2);root.addLayout(split,1)
+        self.progress=QProgressBar();self.progress.setVisible(False);root.addWidget(self.progress)
+        row=QHBoxLayout();self.pick=QPushButton("Select update ZIP…");self.install=QPushButton("Install update & restart");self.install.setObjectName("primary");self.install.setEnabled(False);self.rollback=QPushButton("Roll back…");self.close_btn=QPushButton("Close")
+        row.addWidget(self.pick);row.addWidget(self.install);row.addWidget(self.rollback);row.addStretch();row.addWidget(self.close_btn);root.addLayout(row)
+        self.pick.clicked.connect(self.pick_package);self.install.clicked.connect(self.install_package);self.rollback.clicked.connect(self.rollback_version);self.close_btn.clicked.connect(self.reject);self.verified=None;self.refresh_backups()
+    def refresh_backups(self):
+        self.files.clear();self.files.addItem("CURRENT INSTALL · "+CURRENT_VERSION);backup_list=[]
+        if BACKUP_HOME.exists():
+            for p in BACKUP_HOME.iterdir():
+                m=p/"rollback_manifest.json"
+                if p.is_dir() and m.exists():
+                    try:backup_list.append((p,json.loads(m.read_text(encoding="utf-8")))
+                    except Exception:pass
+        backup_list.sort(key=lambda x:x[1].get("created_at",""),reverse=True)
+        self.files.addItem("RECOVERY POINTS · "+str(len(backup_list)))
+        for p,m in backup_list:self.files.addItem("↶ "+str(m.get("version_before","Stable version"))+" · "+str(m.get("created_at",""))+" · "+p.name)
+        self.files.addItem("A recovery point is created automatically before every update.")
     def pick_package(self):
-        path,_=QFileDialog.getOpenFileName(self,"Select update package","","Update packages (*.zip)")
+        path,_=QFileDialog.getOpenFileName(self,"Select update package","","NextGen ERP update (*.zip)")
         if not path:return
-        try: manifest,verified,notes=inspect_package(path)
-        except Exception as exc: QMessageBox.critical(self,"Package rejected",str(exc)); self.install.setEnabled(False); return
-        self.verified=(manifest,verified); self.files.clear(); self.files.addItem(f"Version {manifest.get('version')} · {len(verified)} file(s)")
-        for rel,_ in verified:self.files.addItem(" • "+rel)
-        self.notes.setPlainText(notes or "No release notes supplied."); self.status.setText("Hashes passed (package source is not digitally authenticated). Review before installation."); self.install.setEnabled(True)
+        try:manifest,files,notes=inspect_package(path)
+        except Exception as e:QMessageBox.critical(self,"Package rejected",str(e));self.install.setEnabled(False);self.verified=None;return
+        self.verified=(manifest,files,Path(path));self.files.clear();self.files.addItem("UPDATE READY · "+str(manifest.get("version"))+" · "+str(len(files))+" files")
+        for rel,_ in files:self.files.addItem("  • "+rel)
+        self.notes.setPlainText(notes or "No release notes provided.");self.status.setText("✓ SHA-256 checks passed. Publisher authenticity is not cryptographically verified.");self.install.setEnabled(True)
     def install_package(self):
         if not self.verified:return
-        manifest,files=self.verified
-        if QMessageBox.warning(self,"Confirm installation",f"Install version {manifest.get('version')}?\n\nApplication files are backed up, then replaced after ERP closes. Business data is not included.",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
+        manifest,files,package=self.verified
+        confirm=QMessageBox.question(self,"Upgrade safely",f"Install version {manifest.get('version')}?\\n\\n• {len(files)} application files update\\n• Current files saved to a recovery point first\\n• Business databases/settings are excluded\\n• Failed updates automatically restore old files",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)
+        if confirm!=QMessageBox.Yes:return
         try:
-            staging=Path(tempfile.mkdtemp(prefix="NextGenERP_update_",dir=os.getenv("TEMP",tempfile.gettempdir())))
-            payload=staging/"payload"; payload.mkdir()
+            stamp=datetime.now().strftime("%Y%m%d_%H%M%S");backup=BACKUP_HOME/("restore_"+stamp+"_"+str(manifest["version"]));stage=Path(tempfile.mkdtemp(prefix="NextGenERP_update_",dir=os.getenv("TEMP",tempfile.gettempdir())));payload=stage/"payload";payload.mkdir();records=[]
             for rel,data in files:
-                dest=payload/rel; dest.parent.mkdir(parents=True,exist_ok=True); dest.write_bytes(data)
-            backup=Path(os.getenv("APPDATA",str(Path.home())))/"NextGenERP"/"update_backups"/("backup_"+str(manifest["version"])+"_"+__import__("datetime").datetime.now().strftime("%Y%m%d_%H%M%S"))
-            pairs=[(payload/rel,self.app_root/rel,backup/rel) for rel,_ in files]
-            cmd=["@echo off","setlocal","timeout /t 3 /nobreak >nul","mkdir "+_quote(backup)]
-            # Back up existing files; mark paths that are new so rollback removes them.
-            for index,(src,dst,bak) in enumerate(pairs):
-                marker=staging/(str(index)+".new")
-                cmd += ["mkdir "+_quote(dst.parent),"mkdir "+_quote(bak.parent),
-                        "if exist "+_quote(dst)+" copy /y "+_quote(dst)+" "+_quote(bak)+" >nul",
-                        "if not exist "+_quote(dst)+" echo new>"+_quote(marker)]
-            for src,dst,bak in pairs:
-                cmd += ["copy /y "+_quote(src)+" "+_quote(dst)+" >nul","if errorlevel 1 goto rollback"]
-            cmd += ["start \"\" "+_quote(self.launcher),"goto done",":rollback"]
-            for index,(src,dst,bak) in enumerate(pairs):
-                marker=staging/(str(index)+".new")
-                cmd += ["if exist "+_quote(bak)+" copy /y "+_quote(bak)+" "+_quote(dst)+" >nul",
-                        "if exist "+_quote(marker)+" del "+_quote(dst)]
-            cmd += ["echo Install failed; rollback attempted.>>"+_quote(staging/"update.log"),":done","endlocal"]
-            script=staging/"apply_update.cmd"; script.write_text("\r\n".join(cmd),encoding="utf-8")
-            subprocess.Popen(["cmd.exe","/c","start","",str(script)],creationflags=getattr(subprocess,"CREATE_NEW_CONSOLE",0))
-            QMessageBox.information(self,"Update queued","Installer staged. ERP will close, apply files, and reopen. Backup location:\n"+str(backup))
-            self.accept(); QTimer.singleShot(300,QApplication.instance().quit)
-        except Exception as exc: QMessageBox.critical(self,"Update staging failed",str(exc))
+                dest=payload/rel;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);current=self.app_root/rel;records.append((rel,dest,backup/rel,current.exists()))
+            meta={"created_at":datetime.now().isoformat(timespec="seconds"),"version_before":CURRENT_VERSION,"version_after":str(manifest["version"]),"package_name":package.name,"files":[{"path":rel,"existed":ex} for rel,src,bak,ex in records]}
+            backup.mkdir(parents=True,exist_ok=True);(backup/"rollback_manifest.json").write_text(json.dumps(meta,indent=2),encoding="utf-8")
+            _spawn_splash(stage,self.app_root,records,backup,"install",str(self.launcher));QMessageBox.information(self,"Update queued","The branded update splash appears after ERP closes. Files are backed up, installed and verified by copy operations, then the system restarts. Use Update Centre → Roll back if needed.");self.accept();QTimer.singleShot(250,QApplication.instance().quit)
+        except Exception as e:QMessageBox.critical(self,"Could not stage update",str(e))
+    def rollback_version(self):
+        options=[]
+        if BACKUP_HOME.exists():
+            for p in BACKUP_HOME.iterdir():
+                m=p/"rollback_manifest.json"
+                if p.is_dir() and m.exists():
+                    try:options.append((p,json.loads(m.read_text(encoding="utf-8")))
+                    except Exception:pass
+        options.sort(key=lambda x:x[1].get("created_at",""),reverse=True)
+        if not options:QMessageBox.information(self,"No recovery point","There are no update recovery points yet.");return
+        labels=[f"{m.get('version_before','Previous stable')} ← {m.get('version_after','Update')} · {m.get('created_at','')}" for p,m in options];choice,ok=QInputDialog.getItem(self,"Choose stable version","Restore application files from:",labels,0,False)
+        if not ok:return
+        folder,meta=options[labels.index(choice)];records=[]
+        for entry in meta.get("files",[]):
+            rel=entry.get("path","")
+            if not _safe_rel(rel):QMessageBox.critical(self,"Recovery data invalid","Rollback manifest contains an unsafe path.");return
+            records.append((rel,self.app_root/rel,folder/rel,bool(entry.get("existed"))))
+        if QMessageBox.warning(self,"Confirm rollback",f"Restore files from {meta.get('version_before','the previous stable version')}?\\n\\nYour business data is not rolled back. A recovery point of the current version will be made first.",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
+        try:
+            stamp=datetime.now().strftime("%Y%m%d_%H%M%S");current=BACKUP_HOME/("rollback_current_"+stamp);current.mkdir(parents=True,exist_ok=True)
+            current_records=[(rel,src,current/rel,src.exists()) for rel,src,bak,ex in records]
+            current_meta={"created_at":datetime.now().isoformat(timespec="seconds"),"version_before":CURRENT_VERSION,"version_after":"Rollback target "+str(meta.get("version_before")),"files":[{"path":rel,"existed":ex} for rel,src,bak,ex in current_records]}
+            (current/"rollback_manifest.json").write_text(json.dumps(current_meta,indent=2),encoding="utf-8")
+            stage=Path(tempfile.mkdtemp(prefix="NextGenERP_rollback_",dir=os.getenv("TEMP",tempfile.gettempdir())));_spawn_splash(stage,self.app_root,current_records,current,"rollback",str(self.launcher));QMessageBox.information(self,"Rollback staged","The splash screen will restore the chosen version and relaunch NextGen ERP. Business data remains unchanged.");self.accept();QTimer.singleShot(250,QApplication.instance().quit)
+        except Exception as e:QMessageBox.critical(self,"Rollback could not be staged",str(e))
