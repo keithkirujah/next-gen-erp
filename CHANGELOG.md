@@ -1,3 +1,15 @@
+# Update & Recovery Centre — 2026-11-29
+
+- Update packages can replace the complete PyInstaller one-folder build (including the main EXE and runtime files) without a traditional uninstall/reinstall.
+- SHA-256 file checks, package/path safety validation, explicit release-notes review, and exclusion of user databases/settings/backups.
+- Branded Windows Forms progress splash while the ERP closes, waits for file locks, saves a rollback point and applies the update.
+- Automatic file recovery if update installation fails.
+- Update Centre displays saved recovery points and lets an administrator restore a previous stable application version; rollback also preserves a recovery point of the current app.
+- Added full update ZIP builder for Windows build artifacts.
+- Installer now defaults to a user-writable installation location and retains user data during upgrades.
+- Guided onboarding adds page-by-page explanations for every visible workspace, with role-aware access and practical workflow tips.
+- CI now builds the portable Windows ZIP, full in-app update package, and Inno Setup installer.
+
 # Repair intake tickets + Africa's Talking SMS — 2026-11-28
 
 - Repair intake captures a customer mobile number, including for walk-in customers.
