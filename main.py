@@ -3575,15 +3575,15 @@ class App(QMainWindow):
         if "create" in permissions:
             new=QPushButton("＋ Receive device"); new.setObjectName("primary"); new.clicked.connect(self.create_repair_ticket); bar.addWidget(new)
         if "edit" in permissions:
-            diagnose=QPushButton("Set charge / diagnosis"); diagnose.setToolTip("Enter the diagnosis and the amount to charge the customer."); diagnose.clicked.connect(self.diagnose_repair_ticket); bar.addWidget(diagnose)
-            approve=QPushButton("Approve estimate"); approve.clicked.connect(lambda:self.approve_repair_ticket(True)); bar.addWidget(approve)
-            decline=QPushButton("Decline estimate"); decline.clicked.connect(lambda:self.approve_repair_ticket(False)); bar.addWidget(decline)
+            diagnose=QPushButton("Set customer charge"); diagnose.setObjectName("primary"); diagnose.setToolTip("Set diagnosis, labour and the quote to send for customer approval."); diagnose.clicked.connect(self.diagnose_repair_ticket); bar.addWidget(diagnose)
+            approve=QPushButton("Customer approved"); approve.setToolTip("Record that the customer accepted the quote."); approve.clicked.connect(lambda:self.approve_repair_ticket(True)); bar.addWidget(approve)
+            decline=QPushButton("Customer declined"); decline.clicked.connect(lambda:self.approve_repair_ticket(False)); bar.addWidget(decline)
             ready=QPushButton("Mark ready"); ready.clicked.connect(self.mark_repair_ready); bar.addWidget(ready)
             collect=QPushButton("Collect device"); collect.clicked.connect(self.collect_repair_job); bar.addWidget(collect)
         if "manage_inventory" in permissions:
             part=QPushButton("Issue part from stock"); part.clicked.connect(self.issue_repair_part); bar.addWidget(part)
         if "manage_finance" in permissions:
-            payment=QPushButton("Collect payment"); payment.setToolTip("Record money received; defaults to the full outstanding balance."); payment.clicked.connect(self.record_repair_payment); bar.addWidget(payment)
+            payment=QPushButton("Collect payment"); payment.setObjectName("primary"); payment.setToolTip("Record a deposit or full payment. The outstanding balance is shown first."); payment.clicked.connect(self.record_repair_payment); bar.addWidget(payment)
         if "delete" in permissions:
             cancel=QPushButton("Cancel ticket"); cancel.clicked.connect(self.cancel_repair_ticket); bar.addWidget(cancel)
         if "print" in permissions:
@@ -3608,6 +3608,7 @@ class App(QMainWindow):
         self.repair_jobs_table=table
         v.addWidget(table,1)
         details=QGridLayout(); details.setSpacing(14)
+        self.repair_summary_label=QLabel("Select a repair to see its charge, payments and balance."); self.repair_summary_label.setWordWrap(True); self.repair_summary_label.setStyleSheet("font-weight:700;padding:8px;"); v.addWidget(self.repair_summary_label)
         parts_panel=self.panel(); parts_layout=QVBoxLayout(parts_panel); parts_layout.setContentsMargins(12,10,12,10)
         parts_layout.addWidget(QLabel("Parts issued"))
         self.repair_parts_table=self._table(["SKU","PART","QTY","UNIT PRICE","LINE TOTAL","ISSUED BY","DATE"])
@@ -3640,7 +3641,14 @@ class App(QMainWindow):
     def refresh_repair_details(self):
         table=getattr(self,"repair_jobs_table",None)
         job_id=self._selected_table_id(table) if table else None
-        if job_id is None: return
+        if job_id is None:
+            if hasattr(self,"repair_summary_label"): self.repair_summary_label.setText("Select a repair to see its charge, payments and balance.")
+            return
+        job=next((r for r in self.store.operations.repair_jobs() if int(r["id"])==int(job_id)),None)
+        if job and hasattr(self,"repair_summary_label"):
+            currency=self.store.setting("business_currency","KES - Kenyan Shilling").split(" - ",1)[0]
+            balance=Decimal(str(job["total"]))-Decimal(str(job["paid_total"]))
+            self.repair_summary_label.setText(f"{job['ticket_number']} · {job['customer_name']} · {job['device']} · Status: {job['status']}   |   Total {currency} {Decimal(str(job['total'])):,.2f}   |   Paid {currency} {Decimal(str(job['paid_total'])):,.2f}   |   Balance {currency} {balance:,.2f}")
         currency=self.store.setting("business_currency","KES - Kenyan Shilling").split(" - ",1)[0]
         parts=self.store.operations.repair_job_parts(job_id)
         self._fill_table(self.repair_parts_table,parts,lambda r:[r["sku"],r["description"],r["quantity"],f"{currency} {r['unit_price']}",f"{currency} {r['line_total']}",r["created_by"],r["created_at"]])
