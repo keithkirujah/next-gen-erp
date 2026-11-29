@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QDialog, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLabel, QPushButton, QLineEdit, QFrame, QStackedWidget, QTableWidget, QTableWidgetItem,
     QHeaderView, QMessageBox, QFormLayout, QComboBox, QDialogButtonBox, QCheckBox,
-    QScrollArea, QSizePolicy, QTextEdit, QPlainTextEdit, QSpinBox, QAbstractItemView, QGraphicsDropShadowEffect, QFileDialog, QDateEdit, QDoubleSpinBox, QInputDialog, QColorDialog, QTabWidget, QTimeEdit
+    QScrollArea, QSizePolicy, QTextEdit, QPlainTextEdit, QSpinBox, QAbstractItemView, QGraphicsDropShadowEffect, QFileDialog, QDateEdit, QDoubleSpinBox, QInputDialog, QColorDialog, QTabWidget, QTimeEdit, QMenu
 )
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog, QPrintPreviewDialog
 from profiles import BUSINESS_PROFILES, CORE_MODULES, MODULE_DEPENDENCIES, get_profile, missing_dependencies, workspace_navigation_names, profile_role_module_map
@@ -3594,25 +3594,29 @@ class App(QMainWindow):
         w,v=self.page_container("Service & Repairs","Manage phone, laptop, desktop, PlayStation and electronics intake; hardware/software servicing, estimates, parts, payments, collection dates and customer service history.")
         permissions=self.store.role_permissions(self.role)
         bar=QHBoxLayout()
+        secondary=QHBoxLayout()
         if "create" in permissions:
             new=QPushButton("＋ Receive device"); new.setObjectName("primary"); new.clicked.connect(self.create_repair_ticket); bar.addWidget(new)
         if "edit" in permissions:
-            diagnose=QPushButton("Set customer charge"); diagnose.setObjectName("primary"); diagnose.setToolTip("Set diagnosis, labour and the quote to send for customer approval."); diagnose.clicked.connect(self.diagnose_repair_ticket); bar.addWidget(diagnose)
-            approve=QPushButton("Customer approved"); approve.setToolTip("Record that the customer accepted the quote."); approve.clicked.connect(lambda:self.approve_repair_ticket(True)); bar.addWidget(approve)
-            decline=QPushButton("Customer declined"); decline.clicked.connect(lambda:self.approve_repair_ticket(False)); bar.addWidget(decline)
+            diagnose=QPushButton("Set customer charge"); diagnose.setObjectName("primary"); diagnose.setToolTip("Enter diagnosis, labour and customer quote."); diagnose.clicked.connect(self.diagnose_repair_ticket); bar.addWidget(diagnose)
+            approve=QPushButton("Customer approved"); approve.setToolTip("Record the customer's approval of the quote."); approve.clicked.connect(lambda:self.approve_repair_ticket(True)); bar.addWidget(approve)
+            payment=QPushButton("Collect payment"); payment.setObjectName("primary"); payment.setToolTip("Record a deposit or full payment against the outstanding balance."); payment.clicked.connect(self.record_repair_payment); bar.addWidget(payment)
             ready=QPushButton("Mark ready"); ready.clicked.connect(self.mark_repair_ready); bar.addWidget(ready)
             collect=QPushButton("Collect device"); collect.clicked.connect(self.collect_repair_job); bar.addWidget(collect)
+        more_menu=QMenu(self)
+        if "edit" in permissions:
+            decline=more_menu.addAction("Customer declined quote"); decline.triggered.connect(lambda:self.approve_repair_ticket(False))
         if "manage_inventory" in permissions:
-            part=QPushButton("Issue part from stock"); part.clicked.connect(self.issue_repair_part); bar.addWidget(part)
-        if "manage_finance" in permissions:
-            payment=QPushButton("Collect payment"); payment.setObjectName("primary"); payment.setToolTip("Record a deposit or full payment. The outstanding balance is shown first."); payment.clicked.connect(self.record_repair_payment); bar.addWidget(payment)
+            part=more_menu.addAction("Issue part from stock"); part.triggered.connect(self.issue_repair_part)
         if "delete" in permissions:
-            cancel=QPushButton("Cancel ticket"); cancel.clicked.connect(self.cancel_repair_ticket); bar.addWidget(cancel)
+            cancel=more_menu.addAction("Cancel repair ticket"); cancel.triggered.connect(self.cancel_repair_ticket)
         if "print" in permissions:
-            print_job=QPushButton("Print job sheet"); print_job.clicked.connect(lambda:self.print_selected_business_document("repair_job")); bar.addWidget(print_job)
-            print_intake=QPushButton("Reprint intake tickets"); print_intake.clicked.connect(self.print_repair_intake_tickets); bar.addWidget(print_intake)
-        refresh=QPushButton("↻ Refresh"); refresh.clicked.connect(lambda:self.reload_page("Repair Tickets")); bar.addWidget(refresh)
-        bar.addStretch(); v.addLayout(bar)
+            print_job=more_menu.addAction("Print job sheet"); print_job.triggered.connect(lambda:self.print_selected_business_document("repair_job"))
+            print_intake=more_menu.addAction("Reprint intake tickets"); print_intake.triggered.connect(self.print_repair_intake_tickets)
+        more_menu.addSeparator()
+        refresh_action=more_menu.addAction("Refresh list"); refresh_action.triggered.connect(lambda:self.reload_page("Repair Tickets"))
+        more=QPushButton("More actions ▾"); more.setMenu(more_menu); secondary.addWidget(more); secondary.addStretch()
+        bar.addStretch(); v.addLayout(bar); v.addLayout(secondary)
         note=QLabel("Simple workflow: receive device → diagnose & quote → approve → repair → mark ready → collect. Search by customer, device, ticket, serial or status. Payments show the remaining balance.")
         note.setWordWrap(True); note.setStyleSheet(f"color:{self.palette['muted']};padding:10px;background:{self.palette['panel2']};border-radius:8px;"); v.addWidget(note)
         currency=self.store.setting("business_currency","KES - Kenyan Shilling").split(" - ",1)[0]
