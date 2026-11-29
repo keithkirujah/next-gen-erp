@@ -1,6 +1,6 @@
 ; Friendly per-user installer and upgrade path. Business data is stored outside {app}.
 [Setup]
-AppId={{B94D0A5B-77C4-45B4-98B2-8F9D0E37C11A}
+AppId={{B94D0A5B-77C4-45B4-98B2-8F9D0E37C11A}}
 AppName=NextGen ERP
 AppVersion=2.0.0
 AppPublisher=New Age Systems
