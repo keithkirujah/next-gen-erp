@@ -4,7 +4,7 @@ Usage: python packaging/create_update_package.py --source dist/NextGenERP --vers
 import argparse, hashlib, json, re, zipfile
 from pathlib import Path
 
-SAFE_EXTS={".py",".json",".svg",".png",".ico",".bat",".md",".exe",".dll",".pyd",".dat",".bin",".qm"}
+SAFE_EXTS={".py",".json",".svg",".png",".ico",".bat",".md",".exe",".dll",".pyd",".dat",".bin",".qm",".zip",".conf",".txt",".ttf",".woff",".jpg",".jpeg",".webp",".gif",".qss",".xml"}
 SAFE_ROOTS={"assets","profiles","ui","modules","_internal"}
 PROTECTED={"nextgen_erp.db","settings.json","workspace.db","system.db","secrets.json"}
 
