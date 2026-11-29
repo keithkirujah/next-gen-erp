@@ -1,8 +1,6 @@
 name: Windows validation and package
-
-# Avoid building every intermediate commit when a batch of changes is pushed.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: \${{ github.workflow }}-\${{ github.ref }}
   cancel-in-progress: true
 on:
   push:
@@ -25,17 +23,35 @@ jobs:
         run: .venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-build.txt
       - name: Compile Python sources
         run: .venv\Scripts\python.exe -m compileall -q .
-      - name: Verify dependency health in isolation
+      - name: Verify dependency health
         run: .venv\Scripts\python.exe -m pip check
-      - name: Build one-folder executable
-        run: .venv\Scripts\python.exe -m PyInstaller --clean --noconfirm --windowed --onedir --name "NextGen ERP" main.py
-      - name: Package portable Windows build
+      - name: Build packaged Windows application
+        run: .venv\Scripts\python.exe -m PyInstaller packaging\NextGenERP.spec --clean --noconfirm
+      - name: Verify one-folder build
         shell: pwsh
-        run: Compress-Archive -Path "dist/NextGen ERP/*" -DestinationPath "NextGenERP-Windows.zip" -Force
-      - name: Upload Windows package
+        run: |
+          if (!(Test-Path "dist/NextGenERP/NextGenERP.exe")) { throw "Expected app executable not found" }
+      - name: Create portable distribution ZIP
+        shell: pwsh
+        run: Compress-Archive -Path "dist/NextGenERP/*" -DestinationPath "NextGenERP-Windows.zip" -Force
+      - name: Create in-app update package
+        run: .venv\Scripts\python.exe packaging\create_update_package.py --source dist\NextGenERP --version 2.0.0-dev --notes CHANGELOG.md --output dist\NextGenERP-Update.zip
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
+          if (!(Test-Path $iscc)) { throw "ISCC.exe not found after Inno Setup install" }
+          & $iscc packaging\installer.iss
+      - name: Upload complete Windows release set
         uses: actions/upload-artifact@v4
         with:
-          name: NextGen-ERP-Windows
-          path: NextGenERP-Windows.zip
+          name: NextGen-ERP-Full-Release
+          path: |
+            NextGenERP-Windows.zip
+            dist/NextGenERP-Update.zip
+            dist/NextGenERP-Setup.exe
           if-no-files-found: error
           retention-days: 14
