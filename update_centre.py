@@ -38,7 +38,7 @@ def inspect_package(package):
         for rel,digest in files.items():
             if not _safe_rel(rel): raise ValueError("Unsafe package path: "+str(rel))
             rp=Path(str(rel).replace("\\","/"))
-            if rp.suffix.lower() not in SAFE_EXTS or rp.name.lower() in PROTECTED or rp.suffix.lower()==".db": raise ValueError("Protected or unsupported file: "+str(rel))
+            if (rp.suffix.lower() not in SAFE_EXTS and rp.parts[0].lower()!="_internal") or rp.name.lower() in PROTECTED or rp.suffix.lower()==".db": raise ValueError("Protected or unsupported file: "+str(rel))
             if len(rp.parts)>1 and rp.parts[0].lower() not in SAFE_ROOTS: raise ValueError("Path outside permitted application folders: "+str(rel))
             payload="payload/"+str(rel).replace("\\","/")
             if payload not in names: raise ValueError("Missing payload file: "+str(rel))
