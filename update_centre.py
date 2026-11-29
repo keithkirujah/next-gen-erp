@@ -37,7 +37,7 @@ def inspect_package(package):
         verified=[]
         for rel,digest in files.items():
             if not _safe_rel(rel): raise ValueError("Unsafe package path: "+str(rel))
-            rp=Path(str(rel).replace("\\\\","/"))
+            rp=Path(str(rel).replace("\\","/"))
             if rp.suffix.lower() not in SAFE_EXTS or rp.name.lower() in PROTECTED or rp.suffix.lower()==".db": raise ValueError("Protected or unsupported file: "+str(rel))
             if len(rp.parts)>1 and rp.parts[0].lower() not in SAFE_ROOTS: raise ValueError("Path outside permitted application folders: "+str(rel))
             payload="payload/"+str(rel).replace("\\\\","/")
@@ -133,7 +133,7 @@ class UpdateCentreDialog(QDialog):
             for p in BACKUP_HOME.iterdir():
                 m=p/"rollback_manifest.json"
                 if p.is_dir() and m.exists():
-                    try:options.append((p,json.loads(m.read_text(encoding="utf-8")))
+                    try:options.append((p,json.loads(m.read_text(encoding="utf-8"))))
                     except Exception:pass
         options.sort(key=lambda x:x[1].get("created_at",""),reverse=True)
         if not options:QMessageBox.information(self,"No recovery point","There are no update recovery points yet.");return
