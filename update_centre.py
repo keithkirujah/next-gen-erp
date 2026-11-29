@@ -40,7 +40,7 @@ def inspect_package(package):
             rp=Path(str(rel).replace("\\","/"))
             if rp.suffix.lower() not in SAFE_EXTS or rp.name.lower() in PROTECTED or rp.suffix.lower()==".db": raise ValueError("Protected or unsupported file: "+str(rel))
             if len(rp.parts)>1 and rp.parts[0].lower() not in SAFE_ROOTS: raise ValueError("Path outside permitted application folders: "+str(rel))
-            payload="payload/"+str(rel).replace("\\\\","/")
+            payload="payload/"+str(rel).replace("\\","/")
             if payload not in names: raise ValueError("Missing payload file: "+str(rel))
             data=z.read(payload)
             if not isinstance(digest,str) or hashlib.sha256(data).hexdigest().lower()!=digest.lower(): raise ValueError("SHA-256 mismatch: "+str(rel))
