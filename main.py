@@ -3575,7 +3575,7 @@ class App(QMainWindow):
         if "create" in permissions:
             new=QPushButton("＋ Receive device"); new.setObjectName("primary"); new.clicked.connect(self.create_repair_ticket); bar.addWidget(new)
         if "edit" in permissions:
-            diagnose=QPushButton("Diagnosis & estimate"); diagnose.clicked.connect(self.diagnose_repair_ticket); bar.addWidget(diagnose)
+            diagnose=QPushButton("Set charge / diagnosis"); diagnose.setToolTip("Enter the diagnosis and the amount to charge the customer."); diagnose.clicked.connect(self.diagnose_repair_ticket); bar.addWidget(diagnose)
             approve=QPushButton("Approve estimate"); approve.clicked.connect(lambda:self.approve_repair_ticket(True)); bar.addWidget(approve)
             decline=QPushButton("Decline estimate"); decline.clicked.connect(lambda:self.approve_repair_ticket(False)); bar.addWidget(decline)
             ready=QPushButton("Mark ready"); ready.clicked.connect(self.mark_repair_ready); bar.addWidget(ready)
@@ -3583,7 +3583,7 @@ class App(QMainWindow):
         if "manage_inventory" in permissions:
             part=QPushButton("Issue part from stock"); part.clicked.connect(self.issue_repair_part); bar.addWidget(part)
         if "manage_finance" in permissions:
-            payment=QPushButton("Charge / record payment"); payment.setToolTip("Record money received; defaults to the full outstanding balance."); payment.clicked.connect(self.record_repair_payment); bar.addWidget(payment)
+            payment=QPushButton("Collect payment"); payment.setToolTip("Record money received; defaults to the full outstanding balance."); payment.clicked.connect(self.record_repair_payment); bar.addWidget(payment)
         if "delete" in permissions:
             cancel=QPushButton("Cancel ticket"); cancel.clicked.connect(self.cancel_repair_ticket); bar.addWidget(cancel)
         if "print" in permissions:
@@ -3594,7 +3594,7 @@ class App(QMainWindow):
         note=QLabel("Simple workflow: receive device → diagnose & quote → approve → repair → mark ready → collect. Search by customer, device, ticket, serial or status. Payments show the remaining balance.")
         note.setWordWrap(True); note.setStyleSheet(f"color:{self.palette['muted']};padding:10px;background:{self.palette['panel2']};border-radius:8px;"); v.addWidget(note)
         currency=self.store.setting("business_currency","KES - Kenyan Shilling").split(" - ",1)[0]
-        table=self._table(["ID","TICKET","CUSTOMER","DEVICE / PRODUCT","WORK","SERVICE TYPE","STATUS","EST. COST","TOTAL","PAID","RECEIVED","EXPECTED COLLECTION"])
+        table=self._table(["ID","TICKET","CUSTOMER","DEVICE / PRODUCT","SERIAL","WORK","SERVICE TYPE","STATUS","EST. COST","TOTAL","PAID","RECEIVED","EXPECTED COLLECTION"])
         rows=self.store.operations.repair_jobs()
         self._fill_table(table,rows,lambda r:[r["id"],r["ticket_number"],r["customer_name"],r["device"],r["work_kind"],r["service_type"],r["status"],f"{currency} {r['estimate_amount']}",f"{currency} {r['total']}",f"{currency} {r['paid_total']}",r["received_date"],r["expected_collection_date"]],hide_id=True)
         table.currentCellChanged.connect(lambda *_:self.refresh_repair_details())
