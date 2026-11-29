@@ -3024,12 +3024,33 @@ class App(QMainWindow):
         product_image_path=QLineEdit()
         product_image_path.setReadOnly(True)
         product_image_path.setPlaceholderText("Optional product photo")
+        image_preview=QLabel("No product image")
+        image_preview.setAlignment(Qt.AlignCenter)
+        image_preview.setMinimumSize(120,100)
+        image_preview.setMaximumSize(180,140)
+        image_preview.setStyleSheet("border:1px dashed #889; border-radius:8px;")
+        def show_product_image(data):
+            pix=QPixmap()
+            if data and pix.loadFromData(data):
+                image_preview.setPixmap(pix.scaled(image_preview.size(),Qt.KeepAspectRatio,Qt.SmoothTransformation))
+                image_preview.setText("")
+            else:
+                image_preview.setPixmap(QPixmap())
+                image_preview.setText("No product image")
         choose_image=QPushButton("Choose image…")
         image_row=QWidget(); image_layout=QHBoxLayout(image_row); image_layout.setContentsMargins(0,0,0,0); image_layout.addWidget(product_image_path,1); image_layout.addWidget(choose_image)
         def pick_product_image():
             path,_=QFileDialog.getOpenFileName(dlg,"Choose product image","","Images (*.png *.jpg *.jpeg *.webp *.bmp)")
-            if path: product_image_path.setText(path)
+            if path:
+                product_image_path.setText(path)
+                pix=QPixmap(path)
+                if not pix.isNull(): image_preview.setPixmap(pix.scaled(image_preview.size(),Qt.KeepAspectRatio,Qt.SmoothTransformation)); image_preview.setText("")
         choose_image.clicked.connect(pick_product_image)
+        if editing:
+            saved_image=self.store.operations.conn.execute("SELECT image_b64 FROM product_images WHERE product_id=?",(int(existing["id"]),)).fetchone()
+            if saved_image:
+                import base64
+                show_product_image(base64.b64decode(saved_image["image_b64"]))
         unit = QLineEdit(str(existing["unit"]) if editing else "each")
         currency = self.store.setting("business_currency", "KES - Kenyan Shilling").split(" - ", 1)[0]
         selling = QDoubleSpinBox(); selling.setDecimals(2); selling.setMaximum(999999999999.99); selling.setPrefix(currency + " ")
@@ -3097,6 +3118,7 @@ class App(QMainWindow):
         add_row("name", "Product name", name)
         add_row("description", "Description", description)
         form.addRow("Product image (optional)",image_row)
+        form.addRow("",image_preview)
         add_row("brand", "Brand", brand)
         add_row("model", "Model", model)
         add_row("category", "Category", category)
