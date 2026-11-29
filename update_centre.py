@@ -53,7 +53,7 @@ def _psq(s): return "'" + str(s).replace("'","''") + "'"
 
 def _spawn_splash(stage, app_root, records, backup, mode, launch):
     """Records contain relative path, staged source, backup source, existed-before flag."""
-    packed=json.dumps([{"rel":row[0],"src":str(row[1]),"dst":str(Path(app_root)/row[0]),"bak":str(row[2]),"existed":bool(row[3]),"restore_exists":bool(row[4]) if len(row)>4 else bool(row[3])} for row in records])
+    packed=json.dumps([{"rel":row[0],"src":str(row[1]),"dst":str(Path(app_root)/row[0]),"bak":str(row[2]),"existed":bool(row[3]),"restore_exists":bool(row[4]) if len(row)>4 else bool(row[3]),"sha256":hashlib.sha256((Path(app_root)/row[0]).read_bytes()).hexdigest() if row[3] and (Path(app_root)/row[0]).is_file() else ""} for row in records])
     ps=r'''
 $ErrorActionPreference="Stop"
 Add-Type -AssemblyName System.Windows.Forms
@@ -73,7 +73,7 @@ try {
  $n=0;foreach($x in $items){$n++;$bar.Value=$n;$stat.Text="$n / $($items.Count)  ·  $($x.rel)";$f.Refresh();if($mode -eq "install"){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.src -Destination $x.dst -Force}else{if($x.restore_exists -and (Test-Path -LiteralPath $x.src)){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.src -Destination $x.dst -Force}elseif(Test-Path -LiteralPath $x.dst){Remove-Item -LiteralPath $x.dst -Force}}}
  $stat.Text="Completed successfully. Restarting NextGen ERP...";$title.Text="Update complete. Welcome back."; $f.Refresh();Start-Sleep -Milliseconds 1000;if($start -and (Test-Path -LiteralPath $start)){Start-Process -FilePath $start}
 } catch {
- $stat.Text="A problem occurred. Restoring previous files...";$title.Text="Recovery mode activated";$f.Refresh();foreach($x in $items){try{if($x.existed -and (Test-Path -LiteralPath $x.bak)){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.bak -Destination $x.dst -Force}elseif(Test-Path -LiteralPath $x.dst){Remove-Item -LiteralPath $x.dst -Force}}catch{}}
+ $stat.Text="A problem occurred. Restoring previous files...";$title.Text="Recovery mode activated";$f.Refresh();foreach($x in $changed){try{if($x.existed -and (Test-Path -LiteralPath $x.bak)){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.bak -Destination $x.dst -Force}elseif(Test-Path -LiteralPath $x.dst){Remove-Item -LiteralPath $x.dst -Force}}catch{}}
  $_|Out-String|Set-Content -Path (Join-Path $env:TEMP "NextGenERP_update_error.log");$stat.Text="Rollback complete. The previous application files were restored.";$title.Text="Your stable version is back."; $f.Refresh();[Windows.Forms.MessageBox]::Show("The update did not complete. Previous application files were restored. Business data was not changed.","NextGen ERP recovery","OK","Warning")|Out-Null;Start-Sleep -Milliseconds 800;if($start -and (Test-Path -LiteralPath $start)){Start-Process -FilePath $start}
 }
 $f.Close()
