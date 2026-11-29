@@ -33,15 +33,6 @@ jobs:
           if (!(Test-Path "dist/NextGenERP/NextGenERP.exe")) { throw "Expected app executable not found" }
       - name: Create in-app update package
         run: .venv\Scripts\python.exe packaging\create_update_package.py --source dist\NextGenERP --version 2.0.0-dev --notes CHANGELOG.md --output dist\NextGenERP-Update.zip
-      - name: Install Inno Setup
-        run: choco install innosetup --yes --no-progress
-      - name: Build installer
-        shell: pwsh
-        run: |
-          $iscc = Join-Path ([Environment]::GetEnvironmentVariable("ProgramFiles(x86)")) "Inno Setup 6\ISCC.exe"
-          if (!(Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
-          if (!(Test-Path $iscc)) { throw "ISCC.exe not found after Inno Setup install" }
-          & $iscc packaging\installer.iss
       - name: Upload in-system updater ZIP only
         uses: actions/upload-artifact@v4
         with:
