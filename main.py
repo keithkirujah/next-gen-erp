@@ -3620,17 +3620,17 @@ class App(QMainWindow):
         if "create" in permissions:
             new=QPushButton("＋ Receive device"); new.setObjectName("primary"); new.clicked.connect(self.create_repair_ticket); bar.addWidget(new)
         if "edit" in permissions:
-            diagnose=QPushButton("Set customer charge"); diagnose.setObjectName("primary"); diagnose.setToolTip("Enter diagnosis, labour and customer quote."); diagnose.clicked.connect(self.diagnose_repair_ticket); bar.addWidget(diagnose)
-            approve=QPushButton("Customer approved"); approve.setToolTip("Record the customer's approval of the quote."); approve.clicked.connect(lambda:self.approve_repair_ticket(True)); bar.addWidget(approve)
-            ready=QPushButton("Mark ready"); ready.clicked.connect(self.mark_repair_ready); bar.addWidget(ready)
-            collect=QPushButton("Collect device"); collect.clicked.connect(self.collect_repair_job); bar.addWidget(collect)
+            diagnose=QPushButton("Set customer charge"); diagnose.setObjectName("primary"); diagnose.setToolTip("Enter diagnosis, labour and customer quote."); diagnose.clicked.connect(self.diagnose_repair_ticket); bar.addWidget(diagnose); self.repair_charge_button=diagnose
+            approve=QPushButton("Customer approved"); approve.setToolTip("Record the customer's approval of the quote."); approve.clicked.connect(lambda:self.approve_repair_ticket(True)); bar.addWidget(approve); self.repair_approve_button=approve
+            ready=QPushButton("Mark ready"); ready.clicked.connect(self.mark_repair_ready); bar.addWidget(ready); self.repair_ready_button=ready
+            collect=QPushButton("Collect device"); collect.clicked.connect(self.collect_repair_job); bar.addWidget(collect); self.repair_collect_button=collect
         if "manage_finance" in permissions:
-            payment=QPushButton("Collect payment"); payment.setObjectName("primary"); payment.setToolTip("Record a deposit or full payment against the outstanding balance."); payment.clicked.connect(self.record_repair_payment); bar.addWidget(payment)
+            payment=QPushButton("Collect payment"); payment.setObjectName("primary"); payment.setToolTip("Record a deposit or full payment against the outstanding balance."); payment.clicked.connect(self.record_repair_payment); bar.addWidget(payment); self.repair_payment_button=payment
         more_menu=QMenu(self)
         if "edit" in permissions:
-            decline=more_menu.addAction("Customer declined quote"); decline.triggered.connect(lambda:self.approve_repair_ticket(False))
+            decline=more_menu.addAction("Customer declined quote"); decline.triggered.connect(lambda:self.approve_repair_ticket(False)); self.repair_decline_action=decline
         if "manage_inventory" in permissions:
-            part=more_menu.addAction("Issue part from stock"); part.triggered.connect(self.issue_repair_part)
+            part=more_menu.addAction("Issue part from stock"); part.triggered.connect(self.issue_repair_part); self.repair_part_action=part
         if "delete" in permissions:
             cancel=more_menu.addAction("Cancel repair ticket"); cancel.triggered.connect(self.cancel_repair_ticket)
         if "print" in permissions:
@@ -3698,6 +3698,14 @@ class App(QMainWindow):
             currency=self.store.setting("business_currency","KES - Kenyan Shilling").split(" - ",1)[0]
             balance=Decimal(str(job["total"]))-Decimal(str(job["paid_total"]))
             self.repair_summary_label.setText(f"{job['ticket_number']} · {job['customer_name']} · {job['device']} · Status: {job['status']}   |   Total {currency} {Decimal(str(job['total'])):,.2f}   |   Paid {currency} {Decimal(str(job['paid_total'])):,.2f}   |   Balance {currency} {balance:,.2f}")
+            status=str(job["status"]); approved=str(job["approval_status"])
+            if hasattr(self,"repair_charge_button"): self.repair_charge_button.setEnabled(status in {"Received","Diagnosing","Declined","In progress"})
+            if hasattr(self,"repair_approve_button"): self.repair_approve_button.setEnabled(status=="Awaiting approval")
+            if hasattr(self,"repair_decline_action"): self.repair_decline_action.setEnabled(status=="Awaiting approval")
+            if hasattr(self,"repair_ready_button"): self.repair_ready_button.setEnabled(status=="In progress" and approved=="Approved")
+            if hasattr(self,"repair_payment_button"): self.repair_payment_button.setEnabled(status=="Ready" and balance>0)
+            if hasattr(self,"repair_collect_button"): self.repair_collect_button.setEnabled(status=="Ready" and balance<=0)
+            if hasattr(self,"repair_part_action"): self.repair_part_action.setEnabled(status=="In progress" and approved=="Approved")
         currency=self.store.setting("business_currency","KES - Kenyan Shilling").split(" - ",1)[0]
         parts=self.store.operations.repair_job_parts(job_id)
         self._fill_table(self.repair_parts_table,parts,lambda r:[r["sku"],r["description"],r["quantity"],f"{currency} {r['unit_price']}",f"{currency} {r['line_total']}",r["created_by"],r["created_at"]])
