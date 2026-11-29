@@ -31,9 +31,6 @@ jobs:
         shell: pwsh
         run: |
           if (!(Test-Path "dist/NextGenERP/NextGenERP.exe")) { throw "Expected app executable not found" }
-      - name: Create portable distribution ZIP
-        shell: pwsh
-        run: Compress-Archive -Path "dist/NextGenERP/*" -DestinationPath "NextGenERP-Windows.zip" -Force
       - name: Create in-app update package
         run: .venv\Scripts\python.exe packaging\create_update_package.py --source dist\NextGenERP --version 2.0.0-dev --notes CHANGELOG.md --output dist\NextGenERP-Update.zip
       - name: Install Inno Setup
@@ -45,13 +42,10 @@ jobs:
           if (!(Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
           if (!(Test-Path $iscc)) { throw "ISCC.exe not found after Inno Setup install" }
           & $iscc packaging\installer.iss
-      - name: Upload complete Windows release set
+      - name: Upload in-system updater ZIP only
         uses: actions/upload-artifact@v4
         with:
-          name: NextGen-ERP-Full-Release
-          path: |
-            NextGenERP-Windows.zip
-            dist/NextGenERP-Update.zip
-            dist/NextGenERP-Setup.exe
+          name: NextGen-ERP-InSystem-Update
+          path: dist/NextGenERP-Update.zip
           if-no-files-found: error
           retention-days: 14
