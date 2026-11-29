@@ -3596,7 +3596,7 @@ class App(QMainWindow):
         currency=self.store.setting("business_currency","KES - Kenyan Shilling").split(" - ",1)[0]
         table=self._table(["ID","TICKET","CUSTOMER","DEVICE / PRODUCT","SERIAL","WORK","SERVICE TYPE","STATUS","EST. COST","TOTAL","PAID","RECEIVED","EXPECTED COLLECTION"])
         rows=self.store.operations.repair_jobs()
-        self._fill_table(table,rows,lambda r:[r["id"],r["ticket_number"],r["customer_name"],r["device"],r["work_kind"],r["service_type"],r["status"],f"{currency} {r['estimate_amount']}",f"{currency} {r['total']}",f"{currency} {r['paid_total']}",r["received_date"],r["expected_collection_date"]],hide_id=True)
+        self._fill_table(table,rows,lambda r:[r["id"],r["ticket_number"],r["customer_name"],r["device"],r["serial_number"],r["work_kind"],r["service_type"],r["status"],f"{currency} {r['estimate_amount']}",f"{currency} {r['total']}",f"{currency} {r['paid_total']}",r["received_date"],r["expected_collection_date"]],hide_id=True)
         table.currentCellChanged.connect(lambda *_:self.refresh_repair_details())
         search_row=QHBoxLayout(); repair_search=QLineEdit(); repair_search.setPlaceholderText("Search customer name, device, ticket, serial, service or status…"); repair_search.setClearButtonEnabled(True); search_row.addWidget(repair_search,1); v.insertLayout(v.indexOf(table),search_row)
         def filter_repair_rows(text):
