@@ -6395,7 +6395,13 @@ class App(QMainWindow):
     def open_update_centre(self):
         if not self._authorize('configure'):
             return
-        dlg=UpdateCentreDialog(self, app_root=Path(__file__).resolve().parent, launcher=Path(__file__).resolve().parent/'START_ERP.bat')
+        if getattr(sys, "frozen", False):
+            install_root = Path(sys.executable).resolve().parent
+            restart_target = Path(sys.executable).resolve()
+        else:
+            install_root = Path(__file__).resolve().parent
+            restart_target = install_root / "START_ERP.bat"
+        dlg=UpdateCentreDialog(self, app_root=install_root, launcher=restart_target)
         dlg.exec()
 
     def open_infrastructure_dialog(self):
