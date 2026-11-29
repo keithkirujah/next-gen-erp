@@ -3618,9 +3618,10 @@ class App(QMainWindow):
         if "edit" in permissions:
             diagnose=QPushButton("Set customer charge"); diagnose.setObjectName("primary"); diagnose.setToolTip("Enter diagnosis, labour and customer quote."); diagnose.clicked.connect(self.diagnose_repair_ticket); bar.addWidget(diagnose)
             approve=QPushButton("Customer approved"); approve.setToolTip("Record the customer's approval of the quote."); approve.clicked.connect(lambda:self.approve_repair_ticket(True)); bar.addWidget(approve)
-            payment=QPushButton("Collect payment"); payment.setObjectName("primary"); payment.setToolTip("Record a deposit or full payment against the outstanding balance."); payment.clicked.connect(self.record_repair_payment); bar.addWidget(payment)
             ready=QPushButton("Mark ready"); ready.clicked.connect(self.mark_repair_ready); bar.addWidget(ready)
             collect=QPushButton("Collect device"); collect.clicked.connect(self.collect_repair_job); bar.addWidget(collect)
+        if "manage_finance" in permissions:
+            payment=QPushButton("Collect payment"); payment.setObjectName("primary"); payment.setToolTip("Record a deposit or full payment against the outstanding balance."); payment.clicked.connect(self.record_repair_payment); bar.addWidget(payment)
         more_menu=QMenu(self)
         if "edit" in permissions:
             decline=more_menu.addAction("Customer declined quote"); decline.triggered.connect(lambda:self.approve_repair_ticket(False))
