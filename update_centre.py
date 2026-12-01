@@ -91,7 +91,16 @@ Add-Type -AssemblyName System.Drawing
 $items=ConvertFrom-Json -InputObject __ITEMS__; $mode=__MODE__; $start=__START__; $backup=__BACKUP__; $ownerPid=__OWNER_PID__
 $f=New-Object Windows.Forms.Form; $f.Text="NextGen ERP · Update"; $f.FormBorderStyle="SizableToolWindow"; $f.StartPosition="CenterScreen"; $f.Size=New-Object Drawing.Size(700,430); $f.MinimumSize=New-Object Drawing.Size(620,390); $f.BackColor=[Drawing.Color]::FromArgb(13,20,35); $f.TopMost=$false; $f.ShowInTaskbar=$true; $f.MinimizeBox=$true; $f.MaximizeBox=$false; $f.ControlBox=$true
 # Permit dragging from the splash background and its content, not only the narrow title bar.
-if(-not ([System.Management.Automation.PSTypeName]"NextGenERP.NativeDrag").Type){Add-Type -TypeDefinition @"`nusing System; using System.Runtime.InteropServices; public static class NativeDrag { [DllImport("user32.dll")] public static extern bool ReleaseCapture(); [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd,int Msg,int wParam,int lParam); }`n"@}
+if(-not ([System.Management.Automation.PSTypeName]"NextGenERP.NativeDrag").Type){
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class NativeDrag {
+    [DllImport("user32.dll")] public static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, int Msg, int wParam, int lParam);
+}
+'@
+}
 $drag={if($args[1].Button -eq [Windows.Forms.MouseButtons]::Left){[NextGenERP.NativeDrag]::ReleaseCapture()|Out-Null;[NextGenERP.NativeDrag]::SendMessage($f.Handle,0xA1,0x2,0)|Out-Null}}
 $f.Add_MouseDown($drag)
 $brand=New-Object Windows.Forms.Label; $brand.Text="⬡  NEXTGEN ERP"; $brand.Font=New-Object Drawing.Font("Segoe UI",17,[Drawing.FontStyle]::Bold); $brand.ForeColor=[Drawing.Color]::FromArgb(92,180,255); $brand.Location=New-Object Drawing.Point(34,28); $brand.AutoSize=$true; $f.Controls.Add($brand)
