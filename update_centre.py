@@ -77,12 +77,15 @@ $isAdmin=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 if(-not $isAdmin){
   $scriptPath=$PSCommandPath
   $argumentLine='-NoProfile -ExecutionPolicy Bypass -File "' + $scriptPath + '"'
+  $elevationLog=Join-Path $env:TEMP "NextGenERP_update_elevation.log"
   try {
-    $elevated=Start-Process -FilePath "powershell.exe" -Verb RunAs -ArgumentList $argumentLine -Wait -PassThru -ErrorAction Stop
+    "[$(Get-Date -Format o)] Elevation request starting. Script=$scriptPath" | Set-Content -LiteralPath $elevationLog -Encoding UTF8
+    $elevated=Start-Process -FilePath "$PSHOME\powershell.exe" -Verb RunAs -ArgumentList $argumentLine -Wait -PassThru -ErrorAction Stop
+    "[$(Get-Date -Format o)] Elevated helper exited with code $($elevated.ExitCode)." | Add-Content -LiteralPath $elevationLog -Encoding UTF8
     exit $elevated.ExitCode
   } catch {
-    $_ | Out-String | Set-Content -LiteralPath (Join-Path $env:TEMP "NextGenERP_update_elevation_error.log")
-    exit 1
+    "[$(Get-Date -Format o)] Elevation launch failed: $($_ | Out-String)" | Add-Content -LiteralPath $elevationLog -Encoding UTF8
+    exit 41
   }
 }
 Set-Content -LiteralPath $readyPath -Value "approved" -Encoding ASCII
@@ -139,9 +142,17 @@ $f.Close()
     except FileNotFoundError: pass
     import shutil
     powershell=shutil.which("powershell.exe") or str(Path(os.environ.get("SystemRoot",r"C:\\Windows"))/"System32"/"WindowsPowerShell"/"v1.0"/"powershell.exe")
+    # Match the proven standalone repair tool: keep the bootstrap visible so
+    # Windows can present the UAC consent flow reliably. The actual update
+    # splash remains hidden until the ERP process has completely exited.
+    log_path=Path(os.getenv("TEMP",tempfile.gettempdir()))/"NextGenERP_update_elevation.log"
+    try:
+        log_path.write_text("NextGen ERP updater bootstrap started.\\n",encoding="utf-8")
+    except OSError:
+        pass
     proc=subprocess.Popen(
-        [powershell,"-NoProfile","-ExecutionPolicy","Bypass","-WindowStyle","Hidden","-File",str(file)],
-        cwd=str(stage),creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)
+        [powershell,"-NoProfile","-ExecutionPolicy","Bypass","-File",str(file)],
+        cwd=str(stage),creationflags=0
     )
     deadline=__import__("time").monotonic()+180
     while __import__("time").monotonic()<deadline:
@@ -153,7 +164,12 @@ $f.Close()
                 return
             raise RuntimeError("Administrator hand-off did not complete. No application files were changed; the ERP will remain open.")
         if proc.poll() is not None:
-            raise RuntimeError("The update helper exited before Administrator approval (exit code "+str(proc.returncode)+"). No application files were changed; the ERP will remain open. Check %TEMP%\\NextGenERP_update_elevation_error.log for details.")
+            detail=""
+            try:
+                detail="\\n\\nElevation log:\\n"+log_path.read_text(encoding="utf-8",errors="replace")[-5000:]
+            except OSError:
+                pass
+            raise RuntimeError("The update helper exited before Administrator approval (exit code "+str(proc.returncode)+"). No application files were changed; the ERP will remain open. Check %TEMP%\\NextGenERP_update_elevation.log for details."+detail)
         __import__("time").sleep(0.25)
     raise RuntimeError("Windows Administrator permission prompt did not complete within 3 minutes. No update files were installed; the ERP will remain open.")
 
