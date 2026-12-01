@@ -89,7 +89,7 @@ Set-Content -LiteralPath $readyPath -Value "approved" -Encoding ASCII
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $items=ConvertFrom-Json -InputObject __ITEMS__; $mode=__MODE__; $start=__START__; $backup=__BACKUP__; $ownerPid=__OWNER_PID__
-$f=New-Object Windows.Forms.Form; $f.FormBorderStyle="None"; $f.StartPosition="CenterScreen"; $f.Size=New-Object Drawing.Size(700,390); $f.BackColor=[Drawing.Color]::FromArgb(13,20,35); $f.TopMost=$true; $f.ShowInTaskbar=$false
+$f=New-Object Windows.Forms.Form; $f.Text="NextGen ERP · Update"; $f.FormBorderStyle="FixedDialog"; $f.StartPosition="CenterScreen"; $f.Size=New-Object Drawing.Size(700,430); $f.BackColor=[Drawing.Color]::FromArgb(13,20,35); $f.TopMost=$false; $f.ShowInTaskbar=$true; $f.MinimizeBox=$true; $f.MaximizeBox=$false
 $brand=New-Object Windows.Forms.Label; $brand.Text="⬡  NEXTGEN ERP"; $brand.Font=New-Object Drawing.Font("Segoe UI",17,[Drawing.FontStyle]::Bold); $brand.ForeColor=[Drawing.Color]::FromArgb(92,180,255); $brand.Location=New-Object Drawing.Point(34,28); $brand.AutoSize=$true; $f.Controls.Add($brand)
 $tag=New-Object Windows.Forms.Label; $tag.Text="BUSINESS OPERATIONS, EVOLVING"; $tag.Font=New-Object Drawing.Font("Segoe UI",8,[Drawing.FontStyle]::Bold); $tag.ForeColor=[Drawing.Color]::FromArgb(120,143,173); $tag.Location=New-Object Drawing.Point(37,61); $tag.AutoSize=$true; $f.Controls.Add($tag)
 $title=New-Object Windows.Forms.Label; $title.Text="Your system is getting better."; $title.Font=New-Object Drawing.Font("Segoe UI",15,[Drawing.FontStyle]::Bold); $title.ForeColor=[Drawing.Color]::White; $title.Location=New-Object Drawing.Point(34,94); $title.AutoSize=$true; $f.Controls.Add($title)
@@ -108,7 +108,7 @@ try {
  $pct.Text="100%";$stat.Text="Completed successfully. Restarting NextGen ERP...";$title.Text="Update complete. Welcome back."; $f.Refresh();Start-Sleep -Milliseconds 1000;if($start -and (Test-Path -LiteralPath $start)){Start-Process -FilePath $start}
 } catch {
  $stat.Text="A problem occurred. Restoring previous files...";$title.Text="Recovery mode activated";$f.Refresh();foreach($x in $changed){try{if($x.existed -and (Test-Path -LiteralPath $x.bak)){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.bak -Destination $x.dst -Force}elseif(Test-Path -LiteralPath $x.dst){Remove-Item -LiteralPath $x.dst -Force}}catch{}}
- $_|Out-String|Set-Content -Path (Join-Path $env:TEMP "NextGenERP_update_error.log");$stat.Text="Rollback complete. The previous application files were restored.";$title.Text="Your stable version is back."; $f.Refresh();[Windows.Forms.MessageBox]::Show("The update did not complete. Previous application files were restored. Business data was not changed.","NextGen ERP recovery","OK","Warning")|Out-Null;Start-Sleep -Milliseconds 800;if($start -and (Test-Path -LiteralPath $start)){Start-Process -FilePath $start}
+ $_|Out-String|Set-Content -Path (Join-Path $env:TEMP "NextGenERP_update_error.log");$stat.Text="Rollback complete. The previous application files were restored.";$title.Text="Your stable version is back."; $f.Refresh();[Windows.Forms.MessageBox]::Show("Update failure details:`n`n"+($_ | Out-String)+"`nPrevious application files were restored. Business data was not changed.`n`nLog: "+(Join-Path $env:TEMP "NextGenERP_update_error.log"),"NextGen ERP recovery","OK","Warning")|Out-Null;if($start -and (Test-Path -LiteralPath $start)){Start-Process -FilePath $start}
 }
 $f.Close()
 '''
@@ -190,7 +190,7 @@ class UpdateCentreDialog(QDialog):
                 dest=payload/install_rel;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);current=self.app_root/install_rel;records.append((install_rel,dest,backup/install_rel,current.exists()))
             meta={"created_at":datetime.now().isoformat(timespec="seconds"),"version_before":CURRENT_VERSION,"version_after":str(manifest["version"]),"package_name":package.name,"files":[{"path":rel,"existed":ex,"sha256":hashlib.sha256((self.app_root/rel).read_bytes()).hexdigest() if ex else ""} for rel,src,bak,ex in records]}
             backup.mkdir(parents=True,exist_ok=True);(backup/"rollback_manifest.json").write_text(json.dumps(meta,indent=2),encoding="utf-8")
-            _spawn_splash(stage,self.app_root,records,backup,"install",str(self.launcher));QMessageBox.information(self,"Administrator permission granted","Windows Administrator permission has been approved once for this update. NextGen ERP will now close, then the branded updater will install and verify the files. You should not receive repeated permission prompts during this update.");self.accept();QTimer.singleShot(250,QApplication.instance().quit)
+            _spawn_splash(stage,self.app_root,records,backup,"install",str(self.launcher));self.status.setText("Administrator permission approved. Update hand-off started.");self.accept();QTimer.singleShot(250,QApplication.instance().quit)
         except Exception as e:QMessageBox.critical(self,"Could not stage update",str(e))
     def rollback_version(self):
         options=[]
