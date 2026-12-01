@@ -72,9 +72,19 @@ $ErrorActionPreference="Stop"
 $readyPath=$PSCommandPath+".elevation-ready"
 $principal=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 $isAdmin=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if(-not $isAdmin){ throw "The update helper was started without an Administrator token. Windows elevation did not complete." }
-# Python launches this script directly with the Windows runas verb when needed.
-# This avoids a nested PowerShell Start-Process hand-off and guarantees one UAC prompt.
+# Compatibility Repair proven elevation hand-off: elevate this script once, wait,
+# and return the elevated child's exit code to the non-elevated parent.
+if(-not $isAdmin){
+  $scriptPath=$PSCommandPath
+  $argumentLine='-NoProfile -ExecutionPolicy Bypass -File "' + $scriptPath + '"'
+  try {
+    $elevated=Start-Process -FilePath "powershell.exe" -Verb RunAs -ArgumentList $argumentLine -Wait -PassThru -ErrorAction Stop
+    exit $elevated.ExitCode
+  } catch {
+    $_ | Out-String | Set-Content -LiteralPath (Join-Path $env:TEMP "NextGenERP_update_elevation_error.log")
+    exit 1
+  }
+}
 Set-Content -LiteralPath $readyPath -Value "approved" -Encoding ASCII
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -104,50 +114,31 @@ $f.Close()
 '''
     ps=ps.replace("__ITEMS__",_psq(packed)).replace("__MODE__",_psq(mode)).replace("__START__",_psq(launch)).replace("__BACKUP__",_psq(backup)).replace("__OWNER_PID__",str(os.getpid()))
     file=Path(stage)/"NextGenERP_Update.ps1"; file.write_text(ps,encoding="utf-8")
-    # Ask for elevation before closing the ERP. The helper writes its handshake
-    # whether it was already elevated or successfully launched through UAC.
+    # Compatibility Repair proven hand-off: launch PowerShell normally. It
+    # elevates itself with Start-Process -Verb RunAs, waits for the admin child,
+    # and signals only after that child confirms its Administrator token.
     ready=Path(str(file)+".elevation-ready")
     try: ready.unlink()
     except FileNotFoundError: pass
-    # Use ShellExecuteW's native "runas" verb for the UAC hand-off. Starting
-    # an unelevated PowerShell first and asking it to Start-Process another
-    # PowerShell can lose the elevation handshake on some Windows installations.
-    import ctypes
     import shutil
     powershell=shutil.which("powershell.exe") or str(Path(os.environ.get("SystemRoot",r"C:\\Windows"))/"System32"/"WindowsPowerShell"/"v1.0"/"powershell.exe")
-    parameters=subprocess.list2cmdline(["-NoProfile","-ExecutionPolicy","Bypass","-WindowStyle","Hidden","-File",str(file)])
-    already_admin=False
-    try: already_admin=bool(ctypes.windll.shell32.IsUserAnAdmin())
-    except Exception: pass
-    if already_admin:
-        proc=subprocess.Popen(
-            [powershell,"-NoProfile","-ExecutionPolicy","Bypass","-WindowStyle","Hidden","-File",str(file)],
-            cwd=str(stage),creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)
-        )
-    else:
-        result=ctypes.windll.shell32.ShellExecuteW(None,"runas",powershell,parameters,str(stage),0)
-        if result<=32:
-            detail="Windows refused the Administrator hand-off (ShellExecute error "+str(result)+")."
-            if result==5: detail="Windows denied or cancelled the Administrator hand-off."
-            raise RuntimeError(detail+" No application files were changed; the ERP will remain open.")
-        proc=None
-    deadline=__import__("time").monotonic()+90
+    proc=subprocess.Popen(
+        [powershell,"-NoProfile","-ExecutionPolicy","Bypass","-WindowStyle","Hidden","-File",str(file)],
+        cwd=str(stage),creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)
+    )
+    deadline=__import__("time").monotonic()+180
     while __import__("time").monotonic()<deadline:
         if ready.is_file():
             result=ready.read_text(encoding="ascii",errors="ignore").strip()
             try: ready.unlink()
             except OSError: pass
-            if result!="approved":
-                raise RuntimeError("Windows Administrator permission was declined. No application files were changed; the ERP will remain open.")
-            return
-        if proc is not None and proc.poll() is not None:
-            raise RuntimeError("The Windows update helper exited before confirming Administrator permission (exit code "+str(proc.returncode)+"). No application files were changed; the ERP will remain open.")
-        __import__("time").sleep(0.2)
-    try:
-        proc.terminate()
-    except Exception:
-        pass
-    raise RuntimeError("Windows did not complete the Administrator permission prompt within 90 seconds. The helper was stopped; no update files were installed and the ERP will remain open.")
+            if result=="approved":
+                return
+            raise RuntimeError("Administrator hand-off did not complete. No application files were changed; the ERP will remain open.")
+        if proc.poll() is not None:
+            raise RuntimeError("The update helper exited before Administrator approval (exit code "+str(proc.returncode)+"). No application files were changed; the ERP will remain open. Check %TEMP%\\NextGenERP_update_elevation_error.log for details.")
+        __import__("time").sleep(0.25)
+    raise RuntimeError("Windows Administrator permission prompt did not complete within 3 minutes. No update files were installed; the ERP will remain open.")
 
 class UpdateCentreDialog(QDialog):
     def __init__(self,parent=None,app_root=None,launcher=None):
@@ -226,9 +217,8 @@ class UpdateCentreDialog(QDialog):
         if not records:QMessageBox.information(self,"Empty recovery point","This recovery point contains no application files.");return
         if QMessageBox.warning(self,"Confirm rollback",f"Restore files from {meta.get('version_before','the previous stable version')}?\\n\\nYour business data is not rolled back. A recovery point of the current version will be made first.",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
         try:
-            probe=self.app_root/(".nextgen_rollback_permission_test_"+str(os.getpid()))
-            try:probe.write_text("ok",encoding="utf-8");probe.unlink()
-            except OSError:QMessageBox.warning(self,"Windows permission required","This installation folder is protected. No files have been changed. Run NextGen ERP as Administrator, or use the per-user installation.");return
+            # Elevation is delegated to the same compatibility-repair helper.
+
             stamp=datetime.now().strftime("%Y%m%d_%H%M%S");current=BACKUP_HOME/("rollback_current_"+stamp);current.mkdir(parents=True,exist_ok=True)
             # The splash backs up the currently installed files into this new recovery
             # point, then copies the selected recovery files into the installation.
