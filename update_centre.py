@@ -77,7 +77,7 @@ if(-not $isAdmin){
   try{
     # Start-Process -Verb RunAs returns only after Windows accepts the UAC
     # request and creates the elevated process. It does not wait for that process.
-    Start-Process -FilePath "powershell.exe" -Verb RunAs -ArgumentList $elevatedArgs -ErrorAction Stop | Out-Null
+    Start-Process -FilePath "powershell.exe" -Verb RunAs -WindowStyle Hidden -ArgumentList $elevatedArgs -ErrorAction Stop | Out-Null
     Set-Content -LiteralPath $readyPath -Value "approved" -Encoding ASCII
     exit 0
   }catch{
@@ -90,7 +90,7 @@ if(-not $isAdmin){
 Set-Content -LiteralPath $readyPath -Value "approved" -Encoding ASCII
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-$items=ConvertFrom-Json -InputObject __ITEMS__; $mode=__MODE__; $start=__START__; $backup=__BACKUP__
+$items=ConvertFrom-Json -InputObject __ITEMS__; $mode=__MODE__; $start=__START__; $backup=__BACKUP__; $ownerPid=__OWNER_PID__
 $f=New-Object Windows.Forms.Form; $f.FormBorderStyle="None"; $f.StartPosition="CenterScreen"; $f.Size=New-Object Drawing.Size(700,390); $f.BackColor=[Drawing.Color]::FromArgb(13,20,35); $f.TopMost=$true; $f.ShowInTaskbar=$false
 $brand=New-Object Windows.Forms.Label; $brand.Text="⬡  NEXTGEN ERP"; $brand.Font=New-Object Drawing.Font("Segoe UI",17,[Drawing.FontStyle]::Bold); $brand.ForeColor=[Drawing.Color]::FromArgb(92,180,255); $brand.Location=New-Object Drawing.Point(34,28); $brand.AutoSize=$true; $f.Controls.Add($brand)
 $tag=New-Object Windows.Forms.Label; $tag.Text="BUSINESS OPERATIONS, EVOLVING"; $tag.Font=New-Object Drawing.Font("Segoe UI",8,[Drawing.FontStyle]::Bold); $tag.ForeColor=[Drawing.Color]::FromArgb(120,143,173); $tag.Location=New-Object Drawing.Point(37,61); $tag.AutoSize=$true; $f.Controls.Add($tag)
@@ -103,7 +103,7 @@ $features=@(@("01","SALES & POS"),@("02","INVENTORY"),@("03","REPAIRS"),@("04","
 $x=36;foreach($feature in $features){$panel=New-Object Windows.Forms.Panel;$panel.Location=New-Object Drawing.Point($x,180);$panel.Size=New-Object Drawing.Size(116,58);$panel.BackColor=[Drawing.Color]::FromArgb(24,42,67);$f.Controls.Add($panel);$number=New-Object Windows.Forms.Label;$number.Text=$feature[0];$number.Font=New-Object Drawing.Font("Segoe UI",8,[Drawing.FontStyle]::Bold);$number.ForeColor=[Drawing.Color]::FromArgb(92,180,255);$number.Location=New-Object Drawing.Point(10,7);$number.AutoSize=$true;$panel.Controls.Add($number);$name=New-Object Windows.Forms.Label;$name.Text=$feature[1];$name.Font=New-Object Drawing.Font("Segoe UI",8,[Drawing.FontStyle]::Bold);$name.ForeColor=[Drawing.Color]::White;$name.Location=New-Object Drawing.Point(10,30);$name.AutoSize=$true;$panel.Controls.Add($name);$x+=124}
 $f.Show(); $f.Refresh()
 try {
- if($start){$pname=[System.IO.Path]::GetFileNameWithoutExtension($start);$wait=0;while(Get-Process -Name $pname -ErrorAction SilentlyContinue){$stat.Text="Waiting for NextGen ERP to close safely...";$f.Refresh();Start-Sleep -Seconds 1;$wait++;if($wait -gt 120){throw "ERP process did not close. Close it and try again."}}}
+ if($ownerPid -gt 0){$wait=0;while(Get-Process -Id $ownerPid -ErrorAction SilentlyContinue){$stat.Text="Waiting for NextGen ERP to close safely...";$f.Refresh();Start-Sleep -Seconds 1;$wait++;if($wait -gt 120){throw "The original NextGen ERP process (PID $ownerPid) did not close within 120 seconds. No update files were installed."}}}
  $changed=@()
  if($mode -eq "install" -or $mode -eq "rollback"){ $stat.Text="Creating and verifying recovery point..."; $f.Refresh(); New-Item -ItemType Directory -Force -Path $backup|Out-Null; foreach($x in $items){if($x.existed){New-Item -ItemType Directory -Force -Path (Split-Path $x.bak)|Out-Null;Copy-Item -LiteralPath $x.dst -Destination $x.bak -Force;if($x.sha256){$actual=(Get-FileHash -LiteralPath $x.bak -Algorithm SHA256).Hash;if($actual -ne $x.sha256){throw "Recovery backup verification failed: $($x.rel)"}}}}}
  $n=0;foreach($x in $items){$n++;$bar.Value=$n;$pct.Text=([Math]::Round(($n/$items.Count)*100)).ToString()+"%";$stat.Text="$n / $($items.Count)  ·  $($x.rel)";$f.Refresh();$changed += $x;if($mode -eq "install"){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.src -Destination $x.dst -Force}else{if($x.restore_exists -and (Test-Path -LiteralPath $x.src)){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.src -Destination $x.dst -Force}elseif(Test-Path -LiteralPath $x.dst){Remove-Item -LiteralPath $x.dst -Force}}}
@@ -114,7 +114,7 @@ try {
 }
 $f.Close()
 '''
-    ps=ps.replace("__ITEMS__",_psq(packed)).replace("__MODE__",_psq(mode)).replace("__START__",_psq(launch)).replace("__BACKUP__",_psq(backup))
+    ps=ps.replace("__ITEMS__",_psq(packed)).replace("__MODE__",_psq(mode)).replace("__START__",_psq(launch)).replace("__BACKUP__",_psq(backup)).replace("__OWNER_PID__",str(os.getpid()))
     file=Path(stage)/"NextGenERP_Update.ps1"; file.write_text(ps,encoding="utf-8")
     # Ask for elevation before closing the ERP. The helper writes its handshake
     # whether it was already elevated or successfully launched through UAC.
@@ -122,7 +122,7 @@ $f.Close()
     try: ready.unlink()
     except FileNotFoundError: pass
     proc=subprocess.Popen(
-        ["powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-File",str(file)],
+        ["powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-WindowStyle","Hidden","-File",str(file)],
         creationflags=getattr(subprocess,"CREATE_NEW_PROCESS_GROUP",0)
     )
     deadline=__import__("time").monotonic()+90
