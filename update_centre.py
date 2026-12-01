@@ -264,7 +264,10 @@ class UpdateCentreDialog(QDialog):
             current_meta={"created_at":datetime.now().isoformat(timespec="seconds"),"version_before":CURRENT_VERSION,"version_after":"Rollback target "+str(meta.get("version_before")),"files":[{"path":rel,"existed":current_exists,"sha256":hashlib.sha256(current_file.read_bytes()).hexdigest() if current_exists else ""} for rel,restore_src,current_file,current_exists,restore_exists in records]}
             (current/"rollback_manifest.json").write_text(json.dumps(current_meta,indent=2),encoding="utf-8")
             stage=Path(tempfile.mkdtemp(prefix="NextGenERP_rollback_",dir=os.getenv("TEMP",tempfile.gettempdir())))
-            _spawn_splash(stage,self.app_root,rollback_records,current,"rollback",str(self.launcher))
-            QMessageBox.information(self,"Rollback staged","The recovery process will restore the selected application files and relaunch NextGen ERP. Business data remains unchanged.")
-            self.accept();QTimer.singleShot(250,QApplication.instance().quit)
+            self.install.setEnabled(False);self.pick.setEnabled(False);self.rollback.setEnabled(False)
+            self.status.setText("Preparing recovery… You can still respond to ERP prompts.")
+            self.handoff_thread=_UpdateHandoffThread(stage,self.app_root,rollback_records,current,"rollback",str(self.launcher),self)
+            self.handoff_thread.succeeded.connect(self._handoff_succeeded)
+            self.handoff_thread.failed.connect(self._handoff_failed)
+            self.handoff_thread.start()
         except Exception as e:QMessageBox.critical(self,"Rollback could not be staged",str(e))
