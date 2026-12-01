@@ -20,17 +20,27 @@ jobs:
       - name: Create isolated environment
         run: python -m venv .venv
       - name: Install declared packages
-        run: .venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-build.txt
+        run: .venv\\Scripts\\python.exe -m pip install -r requirements.txt -r requirements-build.txt
       - name: Compile Python sources
-        run: .venv\Scripts\python.exe -m compileall -q .
+        run: .venv\\Scripts\\python.exe -m compileall -q .
       - name: Verify dependency health
-        run: .venv\Scripts\python.exe -m pip check
-      - name: Create legacy-compatible in-system update package
+        run: .venv\\Scripts\\python.exe -m pip check
+      - name: Build the real Windows onedir application
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          .venv\Scripts\python.exe packaging\create_update_package.py --source . --version 2.0.0-dev+compat1 --notes CHANGELOG.md --output dist\NextGenERP-Update.zip --legacy-compatible
-          .venv\Scripts\python.exe -c "import hashlib,json,zipfile; from pathlib import Path; p=Path('dist/NextGenERP-Update.zip'); z=zipfile.ZipFile(p); m=json.loads(z.read('update_manifest.json')); allowed={'.py','.json','.svg','.png','.ico','.bat','.md'}; roots={'assets','profiles','ui','modules'}; assert m.get('package_type')=='full_update' and m.get('compatibility_mode')=='legacy_source'; assert m['files']; assert len(z.namelist())==len(set(z.namelist())); assert sum(i.file_size for i in z.infolist())<=500*1024*1024; [(lambda r,d: (None if Path(r).suffix.lower() in allowed and (len(Path(r).parts)==1 or Path(r).parts[0].lower() in roots) and Path(r).name.lower() not in {'nextgen_erp.db','settings.json','workspace.db','system.db','secrets.json'} and 'payload/'+r in z.namelist() and hashlib.sha256(z.read('payload/'+r)).hexdigest()==d else (_ for _ in ()).throw(ValueError('Legacy validator rejection: '+r))))(r,d) for r,d in m['files'].items()]; print('Legacy updater compatibility passed:',len(m['files']),'files; SHA256',hashlib.sha256(p.read_bytes()).hexdigest())"
+          .venv\\Scripts\\python.exe -m PyInstaller --clean --noconfirm --windowed --onedir --name "NextGen ERP" --icon "assets\\nextgen-erp-mark.ico" main.py
+          if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed." }
+          if (!(Test-Path "dist\\NextGen ERP\\NextGen ERP.exe")) { throw "Expected launcher was not produced." }
+          if (!(Test-Path "dist\\NextGen ERP\\_internal")) { throw "Expected PyInstaller _internal folder was not produced." }
+      - name: Create full onedir update package
+        shell: pwsh
+        run: |
+          .venv\\Scripts\\python.exe packaging\\create_update_package.py --source "dist\\NextGen ERP" --version 2.0.0-dev+compat2 --notes CHANGELOG.md --output dist\\NextGenERP-Update.zip
+          if ($LASTEXITCODE -ne 0) { throw "Update ZIP creation failed." }
+      - name: Validate ZIP with the actual Update Centre validator
+        shell: pwsh
+        run: |
+          .venv\\Scripts\\python.exe -c "from update_centre import inspect_package; from pathlib import Path; m, files, notes = inspect_package(Path('dist/NextGenERP-Update.zip')); assert any(Path(p).name.lower() == 'nextgen erp.exe' for p, _ in files); assert any(p.startswith('_internal/') for p, _ in files); print('Actual Update Centre validator passed:', len(files), 'files; version', m['version'])"
       - name: Upload in-system updater ZIP only
         uses: actions/upload-artifact@v4
         with:
