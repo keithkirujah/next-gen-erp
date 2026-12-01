@@ -68,9 +68,9 @@ try {
   for ($i=0; $i -lt $entries.Count; $i++) {
     $e=$entries[$i]; $r=$records[$i]
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $r.Destination) | Out-Null
+    $changed.Add($r)
     Copy-Item -LiteralPath $e.Source -Destination $r.Destination -Force
     if ((Get-FileHash -LiteralPath $r.Destination -Algorithm SHA256).Hash.ToLowerInvariant() -ne $e.Hash) { throw "Installed file verification failed: $($r.Rel)" }
-    $changed.Add($r)
   }
   $nl=[Environment]::NewLine
   $message="Repair and update completed successfully."+$nl+$nl+"Version: "+$manifest.version+$nl+"Files verified: "+$entries.Count+$nl+"Recovery backup: "+$backupRoot+$nl+$nl+"Business databases and settings were excluded."+$nl+$nl+"Start NextGen ERP now?"
