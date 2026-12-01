@@ -72,7 +72,14 @@ $ErrorActionPreference="Stop"
 $principal=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if(-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){
   $elevatedArgs="-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
-  try{Start-Process -FilePath "powershell.exe" -Verb RunAs -ArgumentList $elevatedArgs;exit 0}catch{exit 31}
+  try{
+    Start-Process -FilePath "powershell.exe" -Verb RunAs -ArgumentList $elevatedArgs | Out-Null
+    Set-Content -LiteralPath ($PSCommandPath+".elevation-ready") -Value "approved" -Encoding ASCII
+    exit 0
+  }catch{
+    Set-Content -LiteralPath ($PSCommandPath+".elevation-ready") -Value "cancelled" -Encoding ASCII
+    exit 31
+  }
 }
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -102,7 +109,23 @@ $f.Close()
 '''
     ps=ps.replace("__ITEMS__",_psq(packed)).replace("__MODE__",_psq(mode)).replace("__START__",_psq(launch)).replace("__BACKUP__",_psq(backup))
     file=Path(stage)/"NextGenERP_Update.ps1"; file.write_text(ps,encoding="utf-8")
+    # Ask for elevation before closing the ERP. The elevated helper then waits
+    # for this process to exit; all file operations run under that one token.
+    ready=Path(str(file)+".elevation-ready")
+    try: ready.unlink()
+    except FileNotFoundError: pass
     subprocess.Popen(["powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-WindowStyle","Hidden","-File",str(file)],creationflags=getattr(subprocess,"CREATE_NEW_PROCESS_GROUP",0))
+    deadline=__import__("time").monotonic()+90
+    while __import__("time").monotonic()<deadline:
+        if ready.is_file():
+            result=ready.read_text(encoding="ascii",errors="ignore").strip()
+            try: ready.unlink()
+            except OSError: pass
+            if result!="approved":
+                raise RuntimeError("Windows Administrator permission was declined. No application files were changed; the ERP will remain open.")
+            return
+        __import__("time").sleep(0.2)
+    raise RuntimeError("Windows did not complete the Administrator permission prompt. The ERP will remain open and no update files have been installed.")
 
 class UpdateCentreDialog(QDialog):
     def __init__(self,parent=None,app_root=None,launcher=None):
@@ -154,7 +177,7 @@ class UpdateCentreDialog(QDialog):
                 dest=payload/install_rel;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);current=self.app_root/install_rel;records.append((install_rel,dest,backup/install_rel,current.exists()))
             meta={"created_at":datetime.now().isoformat(timespec="seconds"),"version_before":CURRENT_VERSION,"version_after":str(manifest["version"]),"package_name":package.name,"files":[{"path":rel,"existed":ex,"sha256":hashlib.sha256((self.app_root/rel).read_bytes()).hexdigest() if ex else ""} for rel,src,bak,ex in records]}
             backup.mkdir(parents=True,exist_ok=True);(backup/"rollback_manifest.json").write_text(json.dumps(meta,indent=2),encoding="utf-8")
-            _spawn_splash(stage,self.app_root,records,backup,"install",str(self.launcher));QMessageBox.information(self,"Update helper started","NextGen ERP will close and the branded update screen will appear. Windows may ask for Administrator permission so protected Program Files can be updated. Do not interrupt the process. If permission is declined, the update will not be installed.");self.accept();QTimer.singleShot(250,QApplication.instance().quit)
+            _spawn_splash(stage,self.app_root,records,backup,"install",str(self.launcher));QMessageBox.information(self,"Administrator permission granted","Windows Administrator permission has been approved once for this update. NextGen ERP will now close, then the branded updater will install and verify the files. You should not receive repeated permission prompts during this update.");self.accept();QTimer.singleShot(250,QApplication.instance().quit)
         except Exception as e:QMessageBox.critical(self,"Could not stage update",str(e))
     def rollback_version(self):
         options=[]
