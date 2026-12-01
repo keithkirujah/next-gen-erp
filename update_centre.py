@@ -69,18 +69,25 @@ def _spawn_splash(stage, app_root, records, backup, mode, launch):
     packed=json.dumps([{"rel":row[0],"src":str(row[1]),"dst":str(Path(app_root)/row[0]),"bak":str(row[2]),"existed":bool(row[3]),"restore_exists":bool(row[4]) if len(row)>4 else bool(row[3]),"sha256":hashlib.sha256((Path(app_root)/row[0]).read_bytes()).hexdigest() if row[3] and (Path(app_root)/row[0]).is_file() else ""} for row in records])
     ps=r'''
 $ErrorActionPreference="Stop"
+$readyPath=$PSCommandPath+".elevation-ready"
 $principal=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
-if(-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){
+$isAdmin=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if(-not $isAdmin){
   $elevatedArgs="-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
   try{
-    Start-Process -FilePath "powershell.exe" -Verb RunAs -ArgumentList $elevatedArgs | Out-Null
-    Set-Content -LiteralPath ($PSCommandPath+".elevation-ready") -Value "approved" -Encoding ASCII
+    # Start-Process -Verb RunAs returns only after Windows accepts the UAC
+    # request and creates the elevated process. It does not wait for that process.
+    Start-Process -FilePath "powershell.exe" -Verb RunAs -ArgumentList $elevatedArgs -ErrorAction Stop | Out-Null
+    Set-Content -LiteralPath $readyPath -Value "approved" -Encoding ASCII
     exit 0
   }catch{
-    Set-Content -LiteralPath ($PSCommandPath+".elevation-ready") -Value "cancelled" -Encoding ASCII
+    Set-Content -LiteralPath $readyPath -Value "cancelled" -Encoding ASCII
     exit 31
   }
 }
+# Important: already-elevated ERP sessions skip the UAC branch, but must still
+# signal the waiting Python process or it will time out and leave a stale splash.
+Set-Content -LiteralPath $readyPath -Value "approved" -Encoding ASCII
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $items=ConvertFrom-Json -InputObject __ITEMS__; $mode=__MODE__; $start=__START__; $backup=__BACKUP__
@@ -109,12 +116,15 @@ $f.Close()
 '''
     ps=ps.replace("__ITEMS__",_psq(packed)).replace("__MODE__",_psq(mode)).replace("__START__",_psq(launch)).replace("__BACKUP__",_psq(backup))
     file=Path(stage)/"NextGenERP_Update.ps1"; file.write_text(ps,encoding="utf-8")
-    # Ask for elevation before closing the ERP. The elevated helper then waits
-    # for this process to exit; all file operations run under that one token.
+    # Ask for elevation before closing the ERP. The helper writes its handshake
+    # whether it was already elevated or successfully launched through UAC.
     ready=Path(str(file)+".elevation-ready")
     try: ready.unlink()
     except FileNotFoundError: pass
-    subprocess.Popen(["powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-WindowStyle","Hidden","-File",str(file)],creationflags=getattr(subprocess,"CREATE_NEW_PROCESS_GROUP",0))
+    proc=subprocess.Popen(
+        ["powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-File",str(file)],
+        creationflags=getattr(subprocess,"CREATE_NEW_PROCESS_GROUP",0)
+    )
     deadline=__import__("time").monotonic()+90
     while __import__("time").monotonic()<deadline:
         if ready.is_file():
@@ -124,8 +134,14 @@ $f.Close()
             if result!="approved":
                 raise RuntimeError("Windows Administrator permission was declined. No application files were changed; the ERP will remain open.")
             return
+        if proc.poll() is not None:
+            raise RuntimeError("The Windows update helper exited before confirming Administrator permission (exit code "+str(proc.returncode)+"). No application files were changed; the ERP will remain open.")
         __import__("time").sleep(0.2)
-    raise RuntimeError("Windows did not complete the Administrator permission prompt. The ERP will remain open and no update files have been installed.")
+    try:
+        proc.terminate()
+    except Exception:
+        pass
+    raise RuntimeError("Windows did not complete the Administrator permission prompt within 90 seconds. The helper was stopped; no update files were installed and the ERP will remain open.")
 
 class UpdateCentreDialog(QDialog):
     def __init__(self,parent=None,app_root=None,launcher=None):
