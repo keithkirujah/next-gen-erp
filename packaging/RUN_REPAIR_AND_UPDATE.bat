@@ -12,12 +12,18 @@ echo Windows will request Administrator permission once.
 echo.
 pause
 set "SCRIPT=%~dp0RepairAndUpdate.ps1"
-if not exist "%SCRIPT%" (echo ERROR: RepairAndUpdate.ps1 is missing.& pause & exit /b 1)
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$s=$env:SCRIPT; try { $a='-NoProfile -ExecutionPolicy Bypass -File ""'+$s+'""'; $p=Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -ArgumentList $a -Wait -PassThru -ErrorAction Stop; exit $p.ExitCode } catch { Write-Host $_.Exception.Message; exit 1223 }"
-if errorlevel 1 (
- echo Repair was not completed. Do not assume the update was installed.
- pause
- exit /b 1
+if not exist "%SCRIPT%" (
+  echo ERROR: RepairAndUpdate.ps1 is missing.
+  pause
+  exit /b 1
 )
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$s=$env:SCRIPT; $a='-NoProfile -ExecutionPolicy Bypass -File ' + [char]34 + $s + [char]34; try { $p=Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $a -Wait -PassThru -ErrorAction Stop; exit $p.ExitCode } catch { Write-Host ('Administrator permission was not granted: ' + $_.Exception.Message); exit 1 }"
+if errorlevel 1 (
+  echo.
+  echo Repair/update did not complete. No success is assumed.
+  pause
+  exit /b 1
+)
+echo.
 echo Repair and update process finished.
 pause
