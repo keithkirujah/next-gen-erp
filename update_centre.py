@@ -3,7 +3,7 @@ import json, hashlib, os, re, subprocess, tempfile, zipfile, sys
 from pathlib import Path
 from datetime import datetime
 from PySide6.QtWidgets import QApplication, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFileDialog, QListWidget, QMessageBox, QPlainTextEdit, QProgressBar, QInputDialog
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, QThread, Signal
 
 CURRENT_VERSION = "2.0.0-dev"
 MAX_PACKAGE_BYTES = 350 * 1024 * 1024
@@ -103,11 +103,13 @@ $pct=New-Object Windows.Forms.Label; $pct.Text="0%"; $pct.Font=New-Object Drawin
 $foot=New-Object Windows.Forms.Label; $foot.Text="Verified files   •   Recovery point   •   Business data protected"; $foot.Font=New-Object Drawing.Font("Segoe UI",8); $foot.ForeColor=[Drawing.Color]::FromArgb(110,132,160); $foot.Location=New-Object Drawing.Point(36,344); $foot.AutoSize=$true; $f.Controls.Add($foot)
 $features=@(@("01","SALES & POS"),@("02","INVENTORY"),@("03","REPAIRS"),@("04","REPORTS"),@("05","TEAM WORKSPACES"))
 $x=36;foreach($feature in $features){$panel=New-Object Windows.Forms.Panel;$panel.Location=New-Object Drawing.Point($x,180);$panel.Size=New-Object Drawing.Size(116,58);$panel.BackColor=[Drawing.Color]::FromArgb(24,42,67);$f.Controls.Add($panel);$number=New-Object Windows.Forms.Label;$number.Text=$feature[0];$number.Font=New-Object Drawing.Font("Segoe UI",8,[Drawing.FontStyle]::Bold);$number.ForeColor=[Drawing.Color]::FromArgb(92,180,255);$number.Location=New-Object Drawing.Point(10,7);$number.AutoSize=$true;$panel.Controls.Add($number);$name=New-Object Windows.Forms.Label;$name.Text=$feature[1];$name.Font=New-Object Drawing.Font("Segoe UI",8,[Drawing.FontStyle]::Bold);$name.ForeColor=[Drawing.Color]::White;$name.Location=New-Object Drawing.Point(10,30);$name.AutoSize=$true;$panel.Controls.Add($name);$x+=124}
-$f.Show(); $f.Refresh()
-# Child controls receive mouse input instead of the form, so forward their left-click drag gesture.
-foreach($control in $f.Controls){$control.Add_MouseDown($drag);foreach($child in $control.Controls){$child.Add_MouseDown($drag)}}
+# Keep the splash hidden while the ERP is still running. This leaves its safe-close
+# prompt and OK button fully accessible during the hand-off.
 try {
- if($ownerPid -gt 0){$wait=0;while(Get-Process -Id $ownerPid -ErrorAction SilentlyContinue){$stat.Text="Waiting for NextGen ERP to close safely...";$f.Refresh();Start-Sleep -Seconds 1;$wait++;if($wait -gt 120){throw "The original NextGen ERP process (PID $ownerPid) did not close within 120 seconds. No update files were installed."}}}
+ if($ownerPid -gt 0){$wait=0;while(Get-Process -Id $ownerPid -ErrorAction SilentlyContinue){Start-Sleep -Milliseconds 400;$wait++;if($wait -gt 300){throw "The original NextGen ERP process (PID $ownerPid) did not close within 120 seconds. No update files were installed."}}}
+ $f.Show(); $f.Refresh()
+ # Child controls receive mouse input instead of the form, so forward their left-click drag gesture.
+ foreach($control in $f.Controls){$control.Add_MouseDown($drag);foreach($child in $control.Controls){$child.Add_MouseDown($drag)}}
  $changed=@()
  if($mode -eq "install" -or $mode -eq "rollback"){ $stat.Text="Creating and verifying recovery point..."; $f.Refresh(); New-Item -ItemType Directory -Force -Path $backup|Out-Null; foreach($x in $items){if($x.existed){New-Item -ItemType Directory -Force -Path (Split-Path $x.bak)|Out-Null;Copy-Item -LiteralPath $x.dst -Destination $x.bak -Force;if($x.sha256){$actual=(Get-FileHash -LiteralPath $x.bak -Algorithm SHA256).Hash;if($actual -ne $x.sha256){throw "Recovery backup verification failed: $($x.rel)"}}}}}
  $n=0;foreach($x in $items){$n++;$bar.Value=$n;$pct.Text=([Math]::Round(($n/$items.Count)*100)).ToString()+"%";$stat.Text="$n / $($items.Count)  ·  $($x.rel)";$f.Refresh();$changed += $x;if($mode -eq "install"){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.src -Destination $x.dst -Force}else{if($x.restore_exists -and (Test-Path -LiteralPath $x.src)){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.src -Destination $x.dst -Force}elseif(Test-Path -LiteralPath $x.dst){Remove-Item -LiteralPath $x.dst -Force}}}
@@ -145,6 +147,23 @@ $f.Close()
             raise RuntimeError("The update helper exited before Administrator approval (exit code "+str(proc.returncode)+"). No application files were changed; the ERP will remain open. Check %TEMP%\\NextGenERP_update_elevation_error.log for details.")
         __import__("time").sleep(0.25)
     raise RuntimeError("Windows Administrator permission prompt did not complete within 3 minutes. No update files were installed; the ERP will remain open.")
+
+class _UpdateHandoffThread(QThread):
+    succeeded = Signal()
+    failed = Signal(str)
+
+    def __init__(self, stage, app_root, records, backup, mode, launch, parent=None):
+        super().__init__(parent)
+        self.args = (stage, app_root, records, backup, mode, launch)
+
+    def run(self):
+        try:
+            _spawn_splash(*self.args)
+        except Exception as exc:
+            self.failed.emit(str(exc))
+        else:
+            self.succeeded.emit()
+
 
 class UpdateCentreDialog(QDialog):
     def __init__(self,parent=None,app_root=None,launcher=None):
@@ -196,8 +215,21 @@ class UpdateCentreDialog(QDialog):
                 dest=payload/install_rel;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);current=self.app_root/install_rel;records.append((install_rel,dest,backup/install_rel,current.exists()))
             meta={"created_at":datetime.now().isoformat(timespec="seconds"),"version_before":CURRENT_VERSION,"version_after":str(manifest["version"]),"package_name":package.name,"files":[{"path":rel,"existed":ex,"sha256":hashlib.sha256((self.app_root/rel).read_bytes()).hexdigest() if ex else ""} for rel,src,bak,ex in records]}
             backup.mkdir(parents=True,exist_ok=True);(backup/"rollback_manifest.json").write_text(json.dumps(meta,indent=2),encoding="utf-8")
-            _spawn_splash(stage,self.app_root,records,backup,"install",str(self.launcher));self.status.setText("Administrator permission approved. Update hand-off started.");self.accept();QTimer.singleShot(250,QApplication.instance().quit)
+            self.install.setEnabled(False);self.pick.setEnabled(False);self.rollback.setEnabled(False)
+            self.status.setText("Waiting for Windows permission… You can still respond to ERP prompts.")
+            self.handoff_thread=_UpdateHandoffThread(stage,self.app_root,records,backup,"install",str(self.launcher),self)
+            self.handoff_thread.succeeded.connect(self._handoff_succeeded)
+            self.handoff_thread.failed.connect(self._handoff_failed)
+            self.handoff_thread.start()
         except Exception as e:QMessageBox.critical(self,"Could not stage update",str(e))
+    def _handoff_succeeded(self):
+        self.status.setText("Administrator permission approved. Closing ERP for the update…")
+        self.accept()
+        QTimer.singleShot(150,QApplication.instance().quit)
+    def _handoff_failed(self,message):
+        self.install.setEnabled(True);self.pick.setEnabled(True);self.rollback.setEnabled(True)
+        self.status.setText("Update hand-off did not complete. No update files were installed.")
+        QMessageBox.critical(self,"Could not start update",message)
     def rollback_version(self):
         options=[]
         if BACKUP_HOME.exists():
