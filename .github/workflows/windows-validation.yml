@@ -48,3 +48,17 @@ jobs:
           path: dist/NextGenERP-Update.zip
           if-no-files-found: error
           retention-days: 14
+      - name: Create standalone repair-and-update package
+        shell: pwsh
+        run: |
+          .venv\\Scripts\\python.exe packaging\\create_repair_update_package.py --source "dist\\NextGen ERP" --version 2.0.0-dev+repairupdate --runner packaging --output dist\\NextGenERP-Repair-And-Update.zip
+          if ($LASTEXITCODE -ne 0) { throw "Standalone repair-and-update package creation failed." }
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "packaging\\RepairAndUpdate.ps1"), [ref]$null, [ref]$null)
+          if ($?) { Write-Host "PowerShell parser accepted RepairAndUpdate.ps1" }
+      - name: Upload standalone repair-and-update ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: NextGen-ERP-Standalone-Repair-And-Update
+          path: dist/NextGenERP-Repair-And-Update.zip
+          if-no-files-found: error
+          retention-days: 14
