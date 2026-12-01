@@ -72,21 +72,9 @@ $ErrorActionPreference="Stop"
 $readyPath=$PSCommandPath+".elevation-ready"
 $principal=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 $isAdmin=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if(-not $isAdmin){
-  $elevatedArgs="-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
-  try{
-    # Start-Process -Verb RunAs returns only after Windows accepts the UAC
-    # request and creates the elevated process. It does not wait for that process.
-    Start-Process -FilePath "powershell.exe" -Verb RunAs -WindowStyle Hidden -ArgumentList $elevatedArgs -ErrorAction Stop | Out-Null
-    Set-Content -LiteralPath $readyPath -Value "approved" -Encoding ASCII
-    exit 0
-  }catch{
-    Set-Content -LiteralPath $readyPath -Value "cancelled" -Encoding ASCII
-    exit 31
-  }
-}
-# Important: already-elevated ERP sessions skip the UAC branch, but must still
-# signal the waiting Python process or it will time out and leave a stale splash.
+if(-not $isAdmin){ throw "The update helper was started without an Administrator token. Windows elevation did not complete." }
+# Python launches this script directly with the Windows runas verb when needed.
+# This avoids a nested PowerShell Start-Process hand-off and guarantees one UAC prompt.
 Set-Content -LiteralPath $readyPath -Value "approved" -Encoding ASCII
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -121,10 +109,28 @@ $f.Close()
     ready=Path(str(file)+".elevation-ready")
     try: ready.unlink()
     except FileNotFoundError: pass
-    proc=subprocess.Popen(
-        ["powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-WindowStyle","Hidden","-File",str(file)],
-        creationflags=getattr(subprocess,"CREATE_NEW_PROCESS_GROUP",0)
-    )
+    # Use ShellExecuteW's native "runas" verb for the UAC hand-off. Starting
+    # an unelevated PowerShell first and asking it to Start-Process another
+    # PowerShell can lose the elevation handshake on some Windows installations.
+    import ctypes
+    import shutil
+    powershell=shutil.which("powershell.exe") or str(Path(os.environ.get("SystemRoot",r"C:\\Windows"))/"System32"/"WindowsPowerShell"/"v1.0"/"powershell.exe")
+    parameters=subprocess.list2cmdline(["-NoProfile","-ExecutionPolicy","Bypass","-WindowStyle","Hidden","-File",str(file)])
+    already_admin=False
+    try: already_admin=bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception: pass
+    if already_admin:
+        proc=subprocess.Popen(
+            [powershell,"-NoProfile","-ExecutionPolicy","Bypass","-WindowStyle","Hidden","-File",str(file)],
+            cwd=str(stage),creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)
+        )
+    else:
+        result=ctypes.windll.shell32.ShellExecuteW(None,"runas",powershell,parameters,str(stage),0)
+        if result<=32:
+            detail="Windows refused the Administrator hand-off (ShellExecute error "+str(result)+")."
+            if result==5: detail="Windows denied or cancelled the Administrator hand-off."
+            raise RuntimeError(detail+" No application files were changed; the ERP will remain open.")
+        proc=None
     deadline=__import__("time").monotonic()+90
     while __import__("time").monotonic()<deadline:
         if ready.is_file():
@@ -134,7 +140,7 @@ $f.Close()
             if result!="approved":
                 raise RuntimeError("Windows Administrator permission was declined. No application files were changed; the ERP will remain open.")
             return
-        if proc.poll() is not None:
+        if proc is not None and proc.poll() is not None:
             raise RuntimeError("The Windows update helper exited before confirming Administrator permission (exit code "+str(proc.returncode)+"). No application files were changed; the ERP will remain open.")
         __import__("time").sleep(0.2)
     try:
