@@ -14,7 +14,7 @@ def make_package(source, version, output, notes="", legacy_compatible=False):
     if not source.is_dir(): raise ValueError("Source must be the built application folder (e.g. dist/NextGenERP).")
     if not re.fullmatch(r"[0-9A-Za-z.+_-]{1,40}",version): raise ValueError("Version must be a simple release label.")
     entries=[]
-    legacy_exts={".py",".json",".svg",".png",".ico",".bat",".md",".txt"}
+    legacy_exts={".py",".json",".svg",".png",".ico",".bat",".md"}
     legacy_roots={"assets","profiles","ui","modules"}
     allowed_exts=legacy_exts if legacy_compatible else SAFE_EXTS
     allowed_roots=legacy_roots if legacy_compatible else SAFE_ROOTS
@@ -25,6 +25,7 @@ def make_package(source, version, output, notes="", legacy_compatible=False):
         # Build/dependency metadata is never part of an in-app application update.
         # The legacy installed updater rejects requirements*.txt files.
         if rel.startswith(".") or p.name.lower() in PROTECTED or p.suffix.lower()==".db": continue
+        if legacy_compatible and p.suffix.lower()==".txt": continue
         if p.name.lower().startswith("requirements") and p.suffix.lower()==".txt": continue
         if p.suffix.lower() not in allowed_exts: continue
         if len(parts)>1 and parts[0].lower() not in allowed_roots: continue
