@@ -69,17 +69,24 @@ def _spawn_splash(stage, app_root, records, backup, mode, launch):
     packed=json.dumps([{"rel":row[0],"src":str(row[1]),"dst":str(Path(app_root)/row[0]),"bak":str(row[2]),"existed":bool(row[3]),"restore_exists":bool(row[4]) if len(row)>4 else bool(row[3]),"sha256":hashlib.sha256((Path(app_root)/row[0]).read_bytes()).hexdigest() if row[3] and (Path(app_root)/row[0]).is_file() else ""} for row in records])
     ps=r'''
 $ErrorActionPreference="Stop"
+$principal=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+if(-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){
+  $elevatedArgs="-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
+  try{Start-Process -FilePath "powershell.exe" -Verb RunAs -ArgumentList $elevatedArgs;exit 0}catch{exit 31}
+}
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $items=ConvertFrom-Json -InputObject __ITEMS__; $mode=__MODE__; $start=__START__; $backup=__BACKUP__
-$f=New-Object Windows.Forms.Form; $f.FormBorderStyle="None"; $f.StartPosition="CenterScreen"; $f.Size=New-Object Drawing.Size(560,310); $f.BackColor=[Drawing.Color]::FromArgb(13,20,35); $f.TopMost=$true; $f.ShowInTaskbar=$false
+$f=New-Object Windows.Forms.Form; $f.FormBorderStyle="None"; $f.StartPosition="CenterScreen"; $f.Size=New-Object Drawing.Size(700,390); $f.BackColor=[Drawing.Color]::FromArgb(13,20,35); $f.TopMost=$true; $f.ShowInTaskbar=$false
 $brand=New-Object Windows.Forms.Label; $brand.Text="⬡  NEXTGEN ERP"; $brand.Font=New-Object Drawing.Font("Segoe UI",17,[Drawing.FontStyle]::Bold); $brand.ForeColor=[Drawing.Color]::FromArgb(92,180,255); $brand.Location=New-Object Drawing.Point(34,28); $brand.AutoSize=$true; $f.Controls.Add($brand)
 $tag=New-Object Windows.Forms.Label; $tag.Text="BUSINESS OPERATIONS, EVOLVING"; $tag.Font=New-Object Drawing.Font("Segoe UI",8,[Drawing.FontStyle]::Bold); $tag.ForeColor=[Drawing.Color]::FromArgb(120,143,173); $tag.Location=New-Object Drawing.Point(37,61); $tag.AutoSize=$true; $f.Controls.Add($tag)
-$title=New-Object Windows.Forms.Label; $title.Text="Your system is getting better."; $title.Font=New-Object Drawing.Font("Segoe UI",15,[Drawing.FontStyle]::Bold); $title.ForeColor=[Drawing.Color]::White; $title.Location=New-Object Drawing.Point(34,104); $title.AutoSize=$true; $f.Controls.Add($title)
-$stat=New-Object Windows.Forms.Label; $stat.Text="Preparing a safe change..."; $stat.Font=New-Object Drawing.Font("Segoe UI",10); $stat.ForeColor=[Drawing.Color]::FromArgb(195,208,226); $stat.Location=New-Object Drawing.Point(36,147); $stat.Size=New-Object Drawing.Size(480,28); $f.Controls.Add($stat)
-$bar=New-Object Windows.Forms.ProgressBar; $bar.Location=New-Object Drawing.Point(36,188); $bar.Size=New-Object Drawing.Size(450,10); $bar.Style="Continuous"; $bar.Maximum=[Math]::Max(1,$items.Count); $f.Controls.Add($bar)
-$pct=New-Object Windows.Forms.Label; $pct.Text="0%"; $pct.Font=New-Object Drawing.Font("Segoe UI",9,[Drawing.FontStyle]::Bold); $pct.ForeColor=[Drawing.Color]::FromArgb(94,180,255); $pct.Location=New-Object Drawing.Point(493,184); $pct.Size=New-Object Drawing.Size(32,22); $f.Controls.Add($pct)
-$foot=New-Object Windows.Forms.Label; $foot.Text="Verified files   •   Recovery point   •   Business data protected"; $foot.Font=New-Object Drawing.Font("Segoe UI",8); $foot.ForeColor=[Drawing.Color]::FromArgb(110,132,160); $foot.Location=New-Object Drawing.Point(36,225); $foot.AutoSize=$true; $f.Controls.Add($foot)
+$title=New-Object Windows.Forms.Label; $title.Text="Your system is getting better."; $title.Font=New-Object Drawing.Font("Segoe UI",15,[Drawing.FontStyle]::Bold); $title.ForeColor=[Drawing.Color]::White; $title.Location=New-Object Drawing.Point(34,94); $title.AutoSize=$true; $f.Controls.Add($title)
+$stat=New-Object Windows.Forms.Label; $stat.Text="Preparing a safe change..."; $stat.Font=New-Object Drawing.Font("Segoe UI",10); $stat.ForeColor=[Drawing.Color]::FromArgb(195,208,226); $stat.Location=New-Object Drawing.Point(36,260); $stat.Size=New-Object Drawing.Size(480,28); $f.Controls.Add($stat)
+$bar=New-Object Windows.Forms.ProgressBar; $bar.Location=New-Object Drawing.Point(36,300); $bar.Size=New-Object Drawing.Size(590,12); $bar.Style="Continuous"; $bar.Maximum=[Math]::Max(1,$items.Count); $f.Controls.Add($bar)
+$pct=New-Object Windows.Forms.Label; $pct.Text="0%"; $pct.Font=New-Object Drawing.Font("Segoe UI",9,[Drawing.FontStyle]::Bold); $pct.ForeColor=[Drawing.Color]::FromArgb(94,180,255); $pct.Location=New-Object Drawing.Point(635,296); $pct.Size=New-Object Drawing.Size(40,22); $f.Controls.Add($pct)
+$foot=New-Object Windows.Forms.Label; $foot.Text="Verified files   •   Recovery point   •   Business data protected"; $foot.Font=New-Object Drawing.Font("Segoe UI",8); $foot.ForeColor=[Drawing.Color]::FromArgb(110,132,160); $foot.Location=New-Object Drawing.Point(36,344); $foot.AutoSize=$true; $f.Controls.Add($foot)
+$features=@(@("01","SALES & POS"),@("02","INVENTORY"),@("03","REPAIRS"),@("04","REPORTS"),@("05","TEAM WORKSPACES"))
+$x=36;foreach($feature in $features){$panel=New-Object Windows.Forms.Panel;$panel.Location=New-Object Drawing.Point($x,180);$panel.Size=New-Object Drawing.Size(116,58);$panel.BackColor=[Drawing.Color]::FromArgb(24,42,67);$f.Controls.Add($panel);$number=New-Object Windows.Forms.Label;$number.Text=$feature[0];$number.Font=New-Object Drawing.Font("Segoe UI",8,[Drawing.FontStyle]::Bold);$number.ForeColor=[Drawing.Color]::FromArgb(92,180,255);$number.Location=New-Object Drawing.Point(10,7);$number.AutoSize=$true;$panel.Controls.Add($number);$name=New-Object Windows.Forms.Label;$name.Text=$feature[1];$name.Font=New-Object Drawing.Font("Segoe UI",8,[Drawing.FontStyle]::Bold);$name.ForeColor=[Drawing.Color]::White;$name.Location=New-Object Drawing.Point(10,30);$name.AutoSize=$true;$panel.Controls.Add($name);$x+=124}
 $f.Show(); $f.Refresh()
 try {
  if($start){$pname=[System.IO.Path]::GetFileNameWithoutExtension($start);$wait=0;while(Get-Process -Name $pname -ErrorAction SilentlyContinue){$stat.Text="Waiting for NextGen ERP to close safely...";$f.Refresh();Start-Sleep -Seconds 1;$wait++;if($wait -gt 120){throw "ERP process did not close. Close it and try again."}}}
@@ -137,10 +144,7 @@ class UpdateCentreDialog(QDialog):
         confirm=QMessageBox.question(self,"Upgrade safely",f"Install version {manifest.get('version')}?\\n\\n• {len(files)} application files update\\n• Current files saved to a recovery point first\\n• Business databases/settings are excluded\\n• Failed updates automatically restore old files",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)
         if confirm!=QMessageBox.Yes:return
         try:
-            probe=self.app_root/(".nextgen_update_permission_test_"+str(os.getpid()))
-            try:probe.write_text("ok",encoding="utf-8");probe.unlink()
-            except OSError:QMessageBox.warning(self,"Windows permission required","This installation folder is protected by Windows. No files have been changed. Run NextGen ERP as Administrator for this update, or install the per-user version using the full setup installer.");return
-            stamp=datetime.now().strftime("%Y%m%d_%H%M%S");backup=BACKUP_HOME/("restore_"+stamp+"_"+str(manifest["version"]));stage=Path(tempfile.mkdtemp(prefix="NextGenERP_update_",dir=os.getenv("TEMP",tempfile.gettempdir())));payload=stage/"payload";payload.mkdir();records=[]
+            stamp=datetime.now().strftime("%Y%m%d_%H%M%S");backup=BACKUP_HOME/("restore_"+stamp+"_"+str(os.getpid())+"_"+str(manifest["version"]));stage=Path(tempfile.mkdtemp(prefix="NextGenERP_update_",dir=os.getenv("TEMP",tempfile.gettempdir())));payload=stage/"payload";payload.mkdir();records=[]
             main_exes={"nextgenerp.exe","nextgen erp.exe","nextgen-erp.exe"}
             for rel,data in files:
                 # Keep the installed launcher name stable (some existing installs use spaces).
@@ -150,7 +154,7 @@ class UpdateCentreDialog(QDialog):
                 dest=payload/install_rel;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);current=self.app_root/install_rel;records.append((install_rel,dest,backup/install_rel,current.exists()))
             meta={"created_at":datetime.now().isoformat(timespec="seconds"),"version_before":CURRENT_VERSION,"version_after":str(manifest["version"]),"package_name":package.name,"files":[{"path":rel,"existed":ex,"sha256":hashlib.sha256((self.app_root/rel).read_bytes()).hexdigest() if ex else ""} for rel,src,bak,ex in records]}
             backup.mkdir(parents=True,exist_ok=True);(backup/"rollback_manifest.json").write_text(json.dumps(meta,indent=2),encoding="utf-8")
-            _spawn_splash(stage,self.app_root,records,backup,"install",str(self.launcher));QMessageBox.information(self,"Update queued","The branded update splash appears after ERP closes. Files are backed up, installed and verified by copy operations, then the system restarts. Use Update Centre → Roll back if needed.");self.accept();QTimer.singleShot(250,QApplication.instance().quit)
+            _spawn_splash(stage,self.app_root,records,backup,"install",str(self.launcher));QMessageBox.information(self,"Update helper started","NextGen ERP will close and the branded update screen will appear. Windows may ask for Administrator permission so protected Program Files can be updated. Do not interrupt the process. If permission is declined, the update will not be installed.");self.accept();QTimer.singleShot(250,QApplication.instance().quit)
         except Exception as e:QMessageBox.critical(self,"Could not stage update",str(e))
     def rollback_version(self):
         options=[]
