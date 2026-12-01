@@ -28,7 +28,7 @@ jobs:
       - name: Build the real Windows onedir application
         shell: pwsh
         run: |
-          .venv\\Scripts\\python.exe -m PyInstaller --clean --noconfirm --windowed --onedir --name "NextGen ERP" --icon "assets\\nextgen-erp-mark.ico" main.py
+          .venv\\Scripts\\python.exe -m PyInstaller --clean --noconfirm --windowed --onedir --name "NextGen ERP" main.py
           if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed." }
           if (!(Test-Path "dist\\NextGen ERP\\NextGen ERP.exe")) { throw "Expected launcher was not produced." }
           if (!(Test-Path "dist\\NextGen ERP\\_internal")) { throw "Expected PyInstaller _internal folder was not produced." }
