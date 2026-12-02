@@ -10,7 +10,7 @@ $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   try {
     Write-UpdateLog "Requesting one Administrator elevation."
-    $arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + "$PSCommandPath" + '
+    $arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '"'
     $elevated = Start-Process -FilePath (Join-Path $PSHOME "powershell.exe") -Verb RunAs -ArgumentList $arguments -Wait -PassThru -ErrorAction Stop
     Write-UpdateLog ("Elevated helper exited with code " + $elevated.ExitCode)
     exit $elevated.ExitCode
