@@ -509,8 +509,15 @@ class RepairJobDialog(QDialog):
 
         optional_group=QGroupBox("Additional device details (optional)")
         self.optional_group=optional_group
-        optional_group.setCheckable(True); optional_group.setChecked(False)
-        optional_form=QFormLayout(optional_group)
+        optional_group.setCheckable(True)
+        optional_group.setChecked(False)
+
+        # QFormLayout is a layout manager, not a QWidget, and therefore has no
+        # setVisible() method. Put the optional fields in a real child widget so
+        # the section can be expanded/collapsed safely on every supported Qt build.
+        optional_content=QWidget(optional_group)
+        optional_form=QFormLayout(optional_content)
+        optional_form.setContentsMargins(0, 0, 0, 0)
         optional_form.addRow("Job category", self.work_kind)
         optional_form.addRow("Serial / IMEI", self.serial)
         optional_form.addRow("Catalogue product", self.product)
@@ -518,9 +525,12 @@ class RepairJobDialog(QDialog):
         optional_form.addRow("Warranty notes", self.warranty)
         optional_form.addRow("Date received", self.received)
         optional_form.addRow("Expected collection", self.collection)
+        optional_group_layout=QVBoxLayout(optional_group)
+        optional_group_layout.setContentsMargins(8, 8, 8, 8)
+        optional_group_layout.addWidget(optional_content)
         form.addRow(optional_group)
-        optional_group.toggled.connect(lambda checked: optional_form.setVisible(checked))
-        optional_form.setVisible(False)
+        optional_content.setVisible(False)
+        optional_group.toggled.connect(optional_content.setVisible)
 
         scroll.setWidget(form_host)
         outer.addWidget(scroll, 1)
