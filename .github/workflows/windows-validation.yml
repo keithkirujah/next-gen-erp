@@ -23,6 +23,12 @@ jobs:
         run: .venv\\Scripts\\python.exe -m pip install -r requirements.txt -r requirements-build.txt
       - name: Compile Python sources
         run: .venv\\Scripts\\python.exe -m compileall -q .
+      - name: Smoke-test Service and Repairs intake dialog
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          .venv\\Scripts\\python.exe -m unittest tests.test_repair_job_dialog -v
+          if ($LASTEXITCODE -ne 0) { throw "Service and Repairs UI smoke tests failed." }
       - name: Verify dependency health
         run: .venv\\Scripts\\python.exe -m pip check
       - name: Build the real Windows onedir application
