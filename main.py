@@ -37,6 +37,7 @@ from returns_ui import ReturnsPage
 from product_lending_ui import ProductLendingPage
 from onboarding_tour import show_guided_tour
 from update_centre import UpdateCentreDialog
+from release_notes_ui import show_pending_update
 from sms_settings_ui import SMSSettingsDialog
 from sms_service import get_settings as sms_get_settings, render_template as sms_render_template, send_sms as sms_send
 
@@ -7361,6 +7362,9 @@ def main():
     if login.exec():
         store.log(login.username,"Sign in","Desktop session opened")
         window=App(store,login.username,login.role,getattr(login,'display_name',login.username)); window.show()
+        # A successful standalone repair/update leaves a one-time marker in APPDATA.
+        # Show the verified release notes only after the first successful sign-in.
+        show_pending_update(APP_DIR)
         sys.exit(app.exec())
     store.conn.close()
 if __name__=="__main__": main()
