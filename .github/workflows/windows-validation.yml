@@ -51,7 +51,7 @@ jobs:
       - name: Create standalone repair-and-update package
         shell: pwsh
         run: |
-          .venv\Scripts\python.exe packaging\create_repair_update_package.py --source "dist\NextGen ERP" --version 2.0.0-dev+repairupdate --runner packaging --output dist\NextGenERP-Repair-And-Update.zip
+          .venv\Scripts\python.exe packaging\create_repair_update_package.py --source "dist\NextGen ERP" --version 2.0.0-dev+repairupdate --runner packaging --changelog CHANGELOG.md --output dist\NextGenERP-Repair-And-Update.zip
           if ($LASTEXITCODE -ne 0) { throw "Standalone repair-and-update package creation failed." }
           $tokens = $null
           $parseErrors = $null
