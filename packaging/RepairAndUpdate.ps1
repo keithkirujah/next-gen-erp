@@ -1,4 +1,4 @@
-param()
+﻿param()
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms
 $logPath = Join-Path $env:TEMP "NextGenERP_Standalone_Update.log"
@@ -16,7 +16,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     exit $elevated.ExitCode
   } catch {
     Write-UpdateLog ("Elevation failed or was cancelled: " + $_.Exception.ToString())
-    [System.Windows.Forms.MessageBox]::Show("Administrator approval was not completed. No application files were changed. Details: " + $_.Exception.Message + " Log: " + $logPath,"NextGen ERP — Update not started",[System.Windows.Forms.MessageBoxButtons]::OK,[System.Windows.Forms.MessageBoxIcon]::Warning) | Out-Null
+    [System.Windows.Forms.MessageBox]::Show("Administrator approval was not completed. No application files were changed. Details: " + $_.Exception.Message + " Log: " + $logPath,"NextGen ERP - Update not started",[System.Windows.Forms.MessageBoxButtons]::OK,[System.Windows.Forms.MessageBoxIcon]::Warning) | Out-Null
     exit 1223
   }
 }
@@ -99,7 +99,7 @@ try {
   Write-UpdateLog ("Update completed. Files installed and verified: " + $entries.Count)
   $nl=[Environment]::NewLine
   $message="Repair and update completed successfully."+$nl+$nl+"Version: "+$manifest.version+$nl+"Files verified: "+$entries.Count+$nl+"Recovery backup: "+$backupRoot+$nl+$nl+"Business databases and settings were excluded."+$nl+$nl+"Start NextGen ERP now?"
-  $answer=[System.Windows.Forms.MessageBox]::Show($message,"NextGen ERP — Repair & Update",[System.Windows.Forms.MessageBoxButtons]::YesNo,[System.Windows.Forms.MessageBoxIcon]::Information)
+  $answer=[System.Windows.Forms.MessageBox]::Show($message,"NextGen ERP - Repair & Update",[System.Windows.Forms.MessageBoxButtons]::YesNo,[System.Windows.Forms.MessageBoxIcon]::Information)
   if ($answer -eq [System.Windows.Forms.DialogResult]::Yes) { Start-Process -FilePath (Join-Path $target $launcher) }
   exit 0
 }
@@ -117,6 +117,6 @@ catch {
     }
     $failure += [Environment]::NewLine + "Changed files were rolled back from the recovery backup."
   } else { $failure += [Environment]::NewLine + "No application files were changed." }
-  Notify ($failure+[Environment]::NewLine+"Backup: "+$backupRoot+[Environment]::NewLine+"Diagnostic log: "+$logPath) "NextGen ERP — Repair failed" ([System.Windows.Forms.MessageBoxIcon]::Error)
+  Notify ($failure+[Environment]::NewLine+"Backup: "+$backupRoot+[Environment]::NewLine+"Diagnostic log: "+$logPath) "NextGen ERP - Repair failed" ([System.Windows.Forms.MessageBoxIcon]::Error)
   exit 1
 }
