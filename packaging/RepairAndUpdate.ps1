@@ -97,6 +97,17 @@ try {
     if ((Get-FileHash -LiteralPath $r.Destination -Algorithm SHA256).Hash.ToLowerInvariant() -ne $e.Hash) { throw "Installed file verification failed: $($r.Rel)" }
   }
   Write-UpdateLog ("Update completed. Files installed and verified: " + $entries.Count)
+  # Save a one-time first-login receipt only after every installed file passes SHA-256 verification.
+  $appDataRoot=Join-Path $env:APPDATA "NextGenERP"
+  New-Item -ItemType Directory -Force -Path $appDataRoot | Out-Null
+  $pendingPath=Join-Path $appDataRoot "pending_whats_new.json"
+  $pendingTemp=$pendingPath+".tmp"
+  $releaseNotes=[string]$manifest.release_notes
+  if ([string]::IsNullOrWhiteSpace($releaseNotes)) { $releaseNotes="## Whats New`n- Your NextGen ERP application has been updated." }
+  $receipt=[pscustomobject]@{ status="installed"; version=[string]$manifest.version; installed_at=(Get-Date).ToString("yyyy-MM-dd HH:mm:ss"); verified_files=[int]$entries.Count; release_notes=$releaseNotes }
+  $receipt | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $pendingTemp -Encoding UTF8
+  Move-Item -LiteralPath $pendingTemp -Destination $pendingPath -Force
+  Write-UpdateLog ("First-login Whats New receipt saved: " + $pendingPath)
   $nl=[Environment]::NewLine
   $message="Repair and update completed successfully."+$nl+$nl+"Version: "+$manifest.version+$nl+"Files verified: "+$entries.Count+$nl+"Recovery backup: "+$backupRoot+$nl+$nl+"Business databases and settings were excluded."+$nl+$nl+"Start NextGen ERP now?"
   $answer=[System.Windows.Forms.MessageBox]::Show($message,"NextGen ERP - Repair & Update",[System.Windows.Forms.MessageBoxButtons]::YesNo,[System.Windows.Forms.MessageBoxIcon]::Information)
