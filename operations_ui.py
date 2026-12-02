@@ -516,6 +516,7 @@ class RepairJobDialog(QDialog):
         # setVisible() method. Put the optional fields in a real child widget so
         # the section can be expanded/collapsed safely on every supported Qt build.
         optional_content=QWidget(optional_group)
+        self.optional_content=optional_content
         optional_form=QFormLayout(optional_content)
         optional_form.setContentsMargins(0, 0, 0, 0)
         optional_form.addRow("Job category", self.work_kind)
