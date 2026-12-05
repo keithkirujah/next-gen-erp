@@ -48,10 +48,19 @@ if errorlevel 1 (
 )
 
 echo.
-echo [3/4] Generating official NextGen ERP Windows icon...\n%PYEXE% packaging\\create_windows_icon.py\nif errorlevel 1 (\n  echo ERROR: Could not generate the Windows application icon.\n  pause\n  exit /b 1\n)\n\necho [4/5] Building NextGenERP.exe with official icon (this can take several minutes)...
+echo [3/4] Generating official NextGen ERP Windows icon...
+%PYEXE% packaging\create_windows_icon.py
+if errorlevel 1 (
+  echo ERROR: Could not generate the Windows application icon.
+  pause
+  exit /b 1
+)
+
+echo [4/5] Building NextGenERP.exe with official icon (this can take several minutes)...
 if exist build rmdir /s /q build
 if exist dist\NextGenERP rmdir /s /q dist\NextGenERP
-%PYEXE% -m PyInstaller --clean --noconfirm --windowed --onedir --name NextGenERP --icon "assets\\nextgen-erp.ico" --add-data "assets;assets" main.py
+%PYEXE% -m PyInstaller --clean --noconfirm --windowed --onedir --name NextGenERP --icon "assets\
+extgen-erp.ico" --add-data "assets;assets" main.py
 if errorlevel 1 (
   echo ERROR: PyInstaller failed.
   pause
