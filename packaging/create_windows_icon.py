@@ -23,9 +23,10 @@ def main():
     renderer.render(painter)
     painter.end()
     rgba = image.convertToFormat(QImage.Format.Format_RGBA8888)
-    ptr = rgba.bits()
-    ptr.setsize(rgba.sizeInBytes())
-    base = Image.frombytes("RGBA", (rgba.width(), rgba.height()), bytes(ptr))
+    # PySide6 exposes bits() as a memoryview on current releases.
+    # bytes() copies the complete pixel buffer without the obsolete setsize() API.
+    pixel_bytes = bytes(rgba.bits())
+    base = Image.frombytes("RGBA", (rgba.width(), rgba.height()), pixel_bytes)
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     base.save(OUTPUT, format="ICO", sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])
     check = Image.open(OUTPUT)
