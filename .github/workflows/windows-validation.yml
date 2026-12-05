@@ -1,0 +1,75 @@
+name: Windows validation and package
+concurrency:
+  group: nextgen-windows-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+on:
+  push:
+    branches:
+      - feature/retail-super-upgrades
+  pull_request:
+    branches:
+      - main
+jobs:
+  windows-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Create isolated environment
+        run: python -m venv .venv
+      - name: Install declared packages
+        run: .venv\\Scripts\\python.exe -m pip install -r requirements.txt -r requirements-build.txt
+      - name: Compile Python sources
+        run: .venv\\Scripts\\python.exe -m compileall -q .
+      - name: Smoke-test Service and Repairs intake dialog
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          .venv\\Scripts\\python.exe -m unittest discover -s tests -v
+          if ($LASTEXITCODE -ne 0) { throw "ERP regression tests failed." }
+      - name: Verify dependency health
+        run: .venv\\Scripts\\python.exe -m pip check
+      - name: Generate official Windows application icon
+        run: .venv\\Scripts\\python.exe packaging\\create_windows_icon.py
+      - name: Build the real Windows onedir application
+        shell: pwsh
+        run: |
+          .venv\\Scripts\\python.exe -m PyInstaller --clean --noconfirm --windowed --onedir --name "NextGen ERP" --icon "assets\\nextgen-erp.ico" --add-data "assets;assets" main.py
+          if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed." }
+          if (!(Test-Path "dist\\NextGen ERP\\NextGen ERP.exe")) { throw "Expected launcher was not produced." }
+          if (!(Test-Path "dist\\NextGen ERP\\_internal")) { throw "Expected PyInstaller _internal folder was not produced." }
+      - name: Create full onedir update package
+        shell: pwsh
+        run: |
+          .venv\\Scripts\\python.exe packaging\\create_update_package.py --source "dist\\NextGen ERP" --version 2.0.0-dev+compat2 --notes CHANGELOG.md --output dist\\NextGenERP-Update.zip
+          if ($LASTEXITCODE -ne 0) { throw "Update ZIP creation failed." }
+      - name: Validate ZIP with the actual Update Centre validator
+        shell: pwsh
+        run: |
+          .venv\\Scripts\\python.exe -c "from update_centre import inspect_package; from pathlib import Path; m, files, notes = inspect_package(Path('dist/NextGenERP-Update.zip')); assert any(Path(p).name.lower() == 'nextgen erp.exe' for p, _ in files); assert any(p.startswith('_internal/') for p, _ in files); print('Actual Update Centre validator passed:', len(files), 'files; version', m['version'])"
+      - name: Upload in-system updater ZIP only
+        uses: actions/upload-artifact@v4
+        with:
+          name: NextGen-ERP-InSystem-Update
+          path: dist/NextGenERP-Update.zip
+          if-no-files-found: error
+          retention-days: 14
+      - name: Create standalone repair-and-update package
+        shell: pwsh
+        run: |
+          .venv\Scripts\python.exe packaging\create_repair_update_package.py --source "dist\NextGen ERP" --version 2.0.0-dev+repairupdate --runner packaging --changelog CHANGELOG.md --output dist\NextGenERP-Repair-And-Update.zip
+          if ($LASTEXITCODE -ne 0) { throw "Standalone repair-and-update package creation failed." }
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "packaging\RepairAndUpdate.ps1"), [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count -gt 0) { $parseErrors | ForEach-Object { Write-Error $_ }; throw "Repair/update PowerShell script has syntax errors." }
+          Write-Host "Repair/update PowerShell syntax passed."
+      - name: Upload standalone repair-and-update ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: NextGen-ERP-Standalone-Repair-And-Update
+          path: dist/NextGenERP-Repair-And-Update.zip
+          if-no-files-found: error
+          retention-days: 14

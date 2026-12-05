@@ -4,7 +4,7 @@ from service_catalog import SERVICE_OPTIONS, suggested_work_kind
 from PySide6.QtCore import QDate, Qt, QDate
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QFrame, QLineEdit,
-    QHBoxLayout, QLabel, QMessageBox, QPushButton, QScrollArea, QTableWidget, QTextEdit,
+    QHBoxLayout, QLabel, QMessageBox, QPushButton, QScrollArea, QTableWidget, QTextEdit, QGroupBox,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -408,9 +408,10 @@ class RepairJobDialog(QDialog):
     """Quick intake form for repairs, installations and other device services."""
     def __init__(self, customers, products=None, parent=None):
         super().__init__(parent)
+        self.products=[dict(p) for p in (products or [])]
         self.setWindowTitle("Receive device · Repair or service")
-        self.setMinimumSize(650, 630)
-        self.resize(760, 760)
+        self.setMinimumSize(560, 540)
+        self.resize(680, 660)
 
         outer = QVBoxLayout(self)
         intro = QLabel(
@@ -437,6 +438,7 @@ class RepairJobDialog(QDialog):
         self.customer.addItem("Walk-in customer", None)
         for customer in customers:
             self.customer.addItem(customer["name"], int(customer["id"]))
+            self.customer.setItemData(self.customer.count()-1, str(customer["contact"] if "contact" in customer.keys() else "" or ""), Qt.UserRole+1)
 
         self.work_kind = QComboBox()
         self.work_kind.addItems(["Repair", "Servicing"])
@@ -459,6 +461,15 @@ class RepairJobDialog(QDialog):
         for product in (products or []):
             self.product.addItem(f'{product["sku"]} · {product["name"]}', int(product["id"]))
 
+        self.scan_code = QLineEdit()
+        self.scan_code.setPlaceholderText("Scan device/product barcode or repair QR here")
+        self.scan_code.setClearButtonEnabled(True)
+        self.scan_code.returnPressed.connect(self._scan_lookup)
+        self.phone = QLineEdit()
+        self.phone.setPlaceholderText("Customer mobile · e.g. 07… or +254…")
+        self.sms_consent = QCheckBox("Customer consents to SMS service updates")
+        self.sms_consent.setChecked(False)
+        self.customer.currentIndexChanged.connect(self._fill_customer_phone)
         self.device = QLineEdit()
         self.device.setPlaceholderText("e.g. HP EliteBook 840, Samsung A54, PS5")
         self.serial = QLineEdit()
@@ -468,7 +479,7 @@ class RepairJobDialog(QDialog):
         self.fault.setPlaceholderText("Describe the fault or customer request (optional if service is selected)")
         self.notes = QTextEdit()
         self.notes.setMaximumHeight(65)
-        self.notes.setPlaceholderText("Condition, accessories, backup consent; never store passwords")
+        self.notes.setPlaceholderText("Specifications, accessories, condition, backup consent (never store passwords)")
         self.warranty = QLineEdit()
         self.warranty.setPlaceholderText("Optional warranty or condition notes")
         self.received = QDateEdit()
@@ -486,18 +497,41 @@ class RepairJobDialog(QDialog):
         self.cost.setSpecialValueText("KES 0.00 — set later")
         self.cost.setToolTip("Optional intake estimate. Final price can be entered after diagnosis.")
 
-        form.addRow("Customer", self.customer)
-        form.addRow("Job category", self.work_kind)
-        form.addRow("Requested service", self.service_type)
+        # Keep the everyday intake short. Extra technical fields are hidden until needed.
+        form.addRow("Scan device / ticket (optional)", self.scan_code)
+        form.addRow("Customer name", self.customer)
+        form.addRow("Phone number", self.phone)
+        form.addRow("", self.sms_consent)
         form.addRow("Device / model", self.device)
-        form.addRow("Serial / IMEI", self.serial)
-        form.addRow("Catalogue product (optional)", self.product)
-        form.addRow("Fault / customer request", self.fault)
-        form.addRow("Work notes", self.notes)
-        form.addRow("Warranty / condition", self.warranty)
-        form.addRow("Date received", self.received)
-        form.addRow("Expected collection", self.collection)
-        form.addRow("Initial estimated charge", self.cost)
+        form.addRow("Service requested", self.service_type)
+        form.addRow("Fault / request", self.fault)
+        form.addRow("Initial customer quote (optional)", self.cost)
+
+        optional_group=QGroupBox("Additional device details (optional)")
+        self.optional_group=optional_group
+        optional_group.setCheckable(True)
+        optional_group.setChecked(False)
+
+        # QFormLayout is a layout manager, not a QWidget, and therefore has no
+        # setVisible() method. Put the optional fields in a real child widget so
+        # the section can be expanded/collapsed safely on every supported Qt build.
+        optional_content=QWidget(optional_group)
+        self.optional_content=optional_content
+        optional_form=QFormLayout(optional_content)
+        optional_form.setContentsMargins(0, 0, 0, 0)
+        optional_form.addRow("Job category", self.work_kind)
+        optional_form.addRow("Serial / IMEI", self.serial)
+        optional_form.addRow("Catalogue product", self.product)
+        optional_form.addRow("Specifications / accessories / condition", self.notes)
+        optional_form.addRow("Warranty notes", self.warranty)
+        optional_form.addRow("Date received", self.received)
+        optional_form.addRow("Expected collection", self.collection)
+        optional_group_layout=QVBoxLayout(optional_group)
+        optional_group_layout.setContentsMargins(8, 8, 8, 8)
+        optional_group_layout.addWidget(optional_content)
+        form.addRow(optional_group)
+        optional_content.setVisible(False)
+        optional_group.toggled.connect(optional_content.setVisible)
 
         scroll.setWidget(form_host)
         outer.addWidget(scroll, 1)
@@ -505,10 +539,50 @@ class RepairJobDialog(QDialog):
         self.work_kind.setToolTip("The system suggests a category based on the selected service. You can change it.")
         self.service_type.currentTextChanged.connect(self._service_type_changed)
         self.product.currentIndexChanged.connect(self._fill_device)
+        self.scan_code.setToolTip("Scan a product barcode/SKU to fill its model, or scan a repair QR to fill customer and device details.")
         buttons = QDialogButtonBox()
         buttons.addButton("Save service ticket", QDialogButtonBox.AcceptRole).clicked.connect(self._accept_if_valid)
         buttons.addButton("Cancel", QDialogButtonBox.RejectRole).clicked.connect(self.reject)
         outer.addWidget(buttons)
+
+    def _scan_lookup(self):
+        raw=self.scan_code.text().strip()
+        if not raw: return
+        import json, base64
+        if raw.startswith("NGREPAIR:"):
+            try:
+                payload=json.loads(base64.urlsafe_b64decode(raw.split(":",1)[1]+"==="))
+                self.customer.setEditText(payload.get("customer",""))
+                self.phone.setText(payload.get("phone",""))
+                self.sms_consent.setChecked(bool(payload.get("sms_consent",False)))
+                self.device.setText(payload.get("device",""))
+                self.serial.setText(payload.get("serial",""))
+                self.notes.setPlainText(payload.get("specs",""))
+                self.optional_group.setChecked(True)
+                self.fault.setPlainText(payload.get("fault",""))
+                if payload.get("service"): self.service_type.setCurrentText(payload["service"])
+                self.scan_code.clear()
+                return
+            except Exception:
+                QMessageBox.warning(self,"Unreadable repair code","This is not a valid NextGen repair QR.")
+                return
+        product=None
+        for p in self.products:
+            if raw.casefold() in {str(p.get("sku","")).casefold(),str(p.get("barcode","")).casefold()}:
+                product=p; break
+        if product:
+            self.product.setCurrentIndex(self.product.findData(int(product["id"])))
+            self.device.setText(str(product.get("name","")) + ((" "+str(product.get("model",""))) if product.get("model") else ""))
+            specs=" · ".join(x for x in (product.get("brand",""),product.get("model",""),product.get("description","")) if x)
+            if specs: self.notes.setPlainText(specs)
+            self.optional_group.setChecked(True)
+            self.scan_code.clear()
+        else:
+            QMessageBox.information(self,"Code not found","No product matched this scan. You can still enter device details manually.")
+
+    def _fill_customer_phone(self, index):
+        contact=self.customer.itemData(index, Qt.UserRole+1) if index >= 0 else ""
+        if contact and not self.phone.text().strip(): self.phone.setText(str(contact))
 
     def _service_type_changed(self, service_name):
         suggested = suggested_work_kind(service_name)
@@ -541,6 +615,8 @@ class RepairJobDialog(QDialog):
         return {
             "customer_name": self.customer.currentText().strip(),
             "customer_id": customer_id,
+            "customer_phone": self.phone.text().strip(),
+            "sms_consent": self.sms_consent.isChecked(),
             "device": self.device.text().strip(),
             "serial_number": self.serial.text().strip(),
             "reported_fault": fault,
@@ -558,7 +634,7 @@ class RepairJobDialog(QDialog):
 class RepairDiagnosisDialog(QDialog):
     def __init__(self, job, currency="KES", parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Diagnosis and customer estimate")
+        self.setWindowTitle("Set customer charge")
         self.setMinimumWidth(520)
         layout=QVBoxLayout(self); form=QFormLayout()
         self.diagnosis=QTextEdit(); self.diagnosis.setMaximumHeight(120); self.diagnosis.setPlainText(job["diagnosis"] or "")
@@ -566,7 +642,7 @@ class RepairDiagnosisDialog(QDialog):
         self.labor=QDoubleSpinBox(); self.labor.setRange(0,999999999999.99); self.labor.setDecimals(2); self.labor.setPrefix(f"{currency} "); self.labor.setValue(float(job["labor_amount"] or 0))
         self.estimate=QDoubleSpinBox(); self.estimate.setRange(0,999999999999.99); self.estimate.setDecimals(2); self.estimate.setPrefix(f"{currency} "); self.estimate.setValue(float(job["estimate_amount"] or 0))
         form.addRow("Diagnosis",self.diagnosis); form.addRow("Assigned technician",self.technician)
-        form.addRow("Labor charge",self.labor); form.addRow("Pre-tax estimate",self.estimate)
+        form.addRow("Labor charge",self.labor); form.addRow("Customer quote (before tax)",self.estimate)
         layout.addLayout(form)
         buttons=QDialogButtonBox(QDialogButtonBox.Save|QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._accept_if_valid); buttons.rejected.connect(self.reject); layout.addWidget(buttons)
@@ -617,7 +693,7 @@ class RepairPartDialog(QDialog):
 class RepairPaymentDialog(QDialog):
     def __init__(self, balance, currency="KES", parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Record repair payment")
+        self.setWindowTitle("Collect repair payment")
         layout=QVBoxLayout(self); form=QFormLayout()
         self.amount=QDoubleSpinBox(); self.amount.setRange(0.01,max(0.01,float(balance))); self.amount.setDecimals(2); self.amount.setPrefix(f"{currency} "); self.amount.setValue(float(balance))
         self.method=QComboBox(); self.method.addItems(["Cash", "M-Pesa", "Bank transfer", "Card", "Other"])
