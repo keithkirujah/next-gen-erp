@@ -2997,7 +2997,9 @@ class App(QMainWindow):
             pix=QPixmap()
             if pix.loadFromData(base64.b64decode(image_row["image_b64"])):
                 product_photo_preview.setPixmap(pix.scaled(product_photo_preview.size(),Qt.KeepAspectRatio,Qt.SmoothTransformation))
-                product_photo_preview.setText(image_row["filename"] or "Product image")
+                # QLabel.setText() clears an existing pixmap, so keep the image visible.
+                product_photo_preview.setText("")
+                product_photo_preview.setToolTip(image_row["filename"] or "Product image")
         table.currentCellChanged.connect(show_catalogue_photo)
         v.addWidget(product_photo_preview)
         v.addWidget(table, 1)
