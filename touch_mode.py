@@ -20,16 +20,12 @@ def apply_touch_mode(root, enabled: bool) -> None:
         try:
             if isinstance(widget, (QPushButton, QToolButton)):
                 widget.setMinimumHeight(48 if enabled else 0)
-                if enabled:
-
             elif isinstance(widget, (QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QTimeEdit)):
                 widget.setMinimumHeight(46 if enabled else 0)
             elif isinstance(widget, (QTextEdit, QPlainTextEdit)):
                 widget.setMinimumHeight(84 if enabled else 0)
             elif isinstance(widget, QCheckBox):
                 widget.setMinimumHeight(42 if enabled else 0)
-                if enabled:
-
             elif isinstance(widget, QTabBar):
                 widget.setMinimumHeight(48 if enabled else 0)
             elif isinstance(widget, QScrollBar):
