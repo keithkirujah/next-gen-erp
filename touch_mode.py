@@ -3,7 +3,7 @@
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDateEdit, QDoubleSpinBox, QLineEdit,
     QPushButton, QSpinBox, QTabBar, QTextEdit, QPlainTextEdit,
-    QTimeEdit, QToolButton, QScrollBar,
+    QTimeEdit, QToolButton, QScrollBar, QObject,
 )
 
 
@@ -13,7 +13,7 @@ def apply_touch_mode(root, enabled: bool) -> None:
         return
     widgets = [root]
     try:
-        widgets.extend(root.findChildren(object))
+        widgets.extend(root.findChildren(QObject))
     except Exception:
         pass
     for widget in widgets:
@@ -21,7 +21,7 @@ def apply_touch_mode(root, enabled: bool) -> None:
             if isinstance(widget, (QPushButton, QToolButton)):
                 widget.setMinimumHeight(48 if enabled else 0)
                 if enabled:
-                    widget.setStyleSheet(widget.styleSheet() + "\\nQPushButton, QToolButton { padding: 11px 16px; }")
+
             elif isinstance(widget, (QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QTimeEdit)):
                 widget.setMinimumHeight(46 if enabled else 0)
             elif isinstance(widget, (QTextEdit, QPlainTextEdit)):
@@ -29,7 +29,7 @@ def apply_touch_mode(root, enabled: bool) -> None:
             elif isinstance(widget, QCheckBox):
                 widget.setMinimumHeight(42 if enabled else 0)
                 if enabled:
-                    widget.setStyleSheet(widget.styleSheet() + "\\nQCheckBox { spacing: 12px; padding: 5px 2px; }")
+
             elif isinstance(widget, QTabBar):
                 widget.setMinimumHeight(48 if enabled else 0)
             elif isinstance(widget, QScrollBar):
