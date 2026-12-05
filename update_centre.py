@@ -115,15 +115,29 @@ $pct=New-Object Windows.Forms.Label; $pct.Text="0%"; $pct.Font=New-Object Drawin
 $foot=New-Object Windows.Forms.Label; $foot.Text="Verified files   •   Recovery point   •   Business data protected"; $foot.Font=New-Object Drawing.Font("Segoe UI",8); $foot.ForeColor=[Drawing.Color]::FromArgb(110,132,160); $foot.Location=New-Object Drawing.Point(36,344); $foot.AutoSize=$true; $f.Controls.Add($foot)
 $features=@(@("01","SALES & POS"),@("02","INVENTORY"),@("03","REPAIRS"),@("04","REPORTS"),@("05","TEAM WORKSPACES"))
 $x=36;foreach($feature in $features){$panel=New-Object Windows.Forms.Panel;$panel.Location=New-Object Drawing.Point($x,180);$panel.Size=New-Object Drawing.Size(116,58);$panel.BackColor=[Drawing.Color]::FromArgb(24,42,67);$f.Controls.Add($panel);$number=New-Object Windows.Forms.Label;$number.Text=$feature[0];$number.Font=New-Object Drawing.Font("Segoe UI",8,[Drawing.FontStyle]::Bold);$number.ForeColor=[Drawing.Color]::FromArgb(92,180,255);$number.Location=New-Object Drawing.Point(10,7);$number.AutoSize=$true;$panel.Controls.Add($number);$name=New-Object Windows.Forms.Label;$name.Text=$feature[1];$name.Font=New-Object Drawing.Font("Segoe UI",8,[Drawing.FontStyle]::Bold);$name.ForeColor=[Drawing.Color]::White;$name.Location=New-Object Drawing.Point(10,30);$name.AutoSize=$true;$panel.Controls.Add($name);$x+=124}
-# Keep the splash hidden while the ERP is still running. This leaves its safe-close
-# prompt and OK button fully accessible during the hand-off.
+# The approval marker is only a hand-off signal: the ERP may now close.
+# Keep the progress window hidden until the ERP process has actually exited.
 try {
- if($ownerPid -gt 0){$wait=0;while(Get-Process -Id $ownerPid -ErrorAction SilentlyContinue){Start-Sleep -Milliseconds 400;$wait++;if($wait -gt 300){throw "The original NextGen ERP process (PID $ownerPid) did not close within 120 seconds. No update files were installed."}}}
- $f.Show(); $f.Refresh()
+ $changed=@()
+ if($ownerPid -gt 0){
+   $wait=0
+   while(Get-Process -Id $ownerPid -ErrorAction SilentlyContinue){
+     Start-Sleep -Milliseconds 400
+     $wait++
+     if($wait -gt 300){throw "The original NextGen ERP process (PID $ownerPid) did not close within 120 seconds. No update files were installed."}
+   }
+ }
+ # Only now, after UAC approval AND confirmed ERP exit, show activity.
+ $bar.Style="Marquee"; $stat.Text="ERP closed successfully. Preparing the update..."; $f.Show(); $f.Refresh()
  # Child controls receive mouse input instead of the form, so forward their left-click drag gesture.
  foreach($control in $f.Controls){$control.Add_MouseDown($drag);foreach($child in $control.Controls){$child.Add_MouseDown($drag)}}
- $changed=@()
- if($mode -eq "install" -or $mode -eq "rollback"){ $stat.Text="Creating and verifying recovery point..."; $f.Refresh(); New-Item -ItemType Directory -Force -Path $backup|Out-Null; foreach($x in $items){if($x.existed){New-Item -ItemType Directory -Force -Path (Split-Path $x.bak)|Out-Null;Copy-Item -LiteralPath $x.dst -Destination $x.bak -Force;if($x.sha256){$actual=(Get-FileHash -LiteralPath $x.bak -Algorithm SHA256).Hash;if($actual -ne $x.sha256){throw "Recovery backup verification failed: $($x.rel)"}}}}}
+ if($mode -eq "install" -or $mode -eq "rollback"){
+   $stat.Text="Creating and verifying recovery point..."; $f.Refresh()
+   New-Item -ItemType Directory -Force -Path $backup|Out-Null
+   foreach($x in $items){if($x.existed){New-Item -ItemType Directory -Force -Path (Split-Path $x.bak)|Out-Null;Copy-Item -LiteralPath $x.dst -Destination $x.bak -Force;if($x.sha256){$actual=(Get-FileHash -LiteralPath $x.bak -Algorithm SHA256).Hash;if($actual -ne $x.sha256){throw "Recovery backup verification failed: $($x.rel)"}}}}
+ }
+ # Switch to determinate progress only after the recovery point is ready.
+ $bar.Style="Continuous"; $bar.Value=0; $pct.Text="0%"; $f.Refresh()
  $n=0;foreach($x in $items){$n++;$bar.Value=$n;$pct.Text=([Math]::Round(($n/$items.Count)*100)).ToString()+"%";$stat.Text="$n / $($items.Count)  ·  $($x.rel)";$f.Refresh();$changed += $x;if($mode -eq "install"){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.src -Destination $x.dst -Force}else{if($x.restore_exists -and (Test-Path -LiteralPath $x.src)){New-Item -ItemType Directory -Force -Path (Split-Path $x.dst)|Out-Null;Copy-Item -LiteralPath $x.src -Destination $x.dst -Force}elseif(Test-Path -LiteralPath $x.dst){Remove-Item -LiteralPath $x.dst -Force}}}
  $pct.Text="100%";$stat.Text="Completed successfully. Restarting NextGen ERP...";$title.Text="Update complete. Welcome back."; $f.Refresh();Start-Sleep -Milliseconds 900;$f.Hide();if($start -and (Test-Path -LiteralPath $start)){Start-Process -FilePath $start}
 } catch {
@@ -241,7 +255,7 @@ class UpdateCentreDialog(QDialog):
             meta={"created_at":datetime.now().isoformat(timespec="seconds"),"version_before":CURRENT_VERSION,"version_after":str(manifest["version"]),"package_name":package.name,"files":[{"path":rel,"existed":ex,"sha256":hashlib.sha256((self.app_root/rel).read_bytes()).hexdigest() if ex else ""} for rel,src,bak,ex in records]}
             backup.mkdir(parents=True,exist_ok=True);(backup/"rollback_manifest.json").write_text(json.dumps(meta,indent=2),encoding="utf-8")
             self.install.setEnabled(False);self.pick.setEnabled(False);self.rollback.setEnabled(False)
-            self.status.setText("Waiting for Windows permission… You can still respond to ERP prompts.")
+            self.status.setText("Waiting for Windows Administrator approval… The update has not started. After approval, NextGen ERP will close safely; progress begins only after it exits.")
             self.handoff_thread=_UpdateHandoffThread(stage,self.app_root,records,backup,"install",str(self.launcher),self)
             self.handoff_thread.succeeded.connect(self._handoff_succeeded)
             self.handoff_thread.failed.connect(self._handoff_failed)
