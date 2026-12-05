@@ -59,7 +59,7 @@ if errorlevel 1 (
 echo [4/5] Building NextGenERP.exe with official icon (this can take several minutes)...
 if exist build rmdir /s /q build
 if exist dist\NextGenERP rmdir /s /q dist\NextGenERP
-%PYEXE% -m PyInstaller --clean --noconfirm --windowed --onedir --name NextGenERP --icon "assets\
+%PYEXE% -m PyInstaller --clean --noconfirm --windowed --onedir --name NextGenERP --icon "assets\nextgen-erp.ico" --add-data "assets;assets" main.py
 extgen-erp.ico" --add-data "assets;assets" main.py
 if errorlevel 1 (
   echo ERROR: PyInstaller failed.
