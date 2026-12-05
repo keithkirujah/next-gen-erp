@@ -2073,6 +2073,7 @@ class App(QMainWindow):
         self.idle_watcher.idle.connect(self.lock_screen)
         self.refresh_syncpill()
         self.show_page("Dashboard")
+        apply_touch_mode(self, self.touch_mode)
         self.showMaximized()
         if self.store.setting("onboarding_tour_completed", "0") != "1":
             QTimer.singleShot(1100, lambda: show_guided_tour(self, first_run=True) if self.isVisible() else None)
