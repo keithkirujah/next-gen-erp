@@ -48,10 +48,10 @@ if errorlevel 1 (
 )
 
 echo.
-echo [3/4] Building NextGenERP.exe (this can take several minutes)...
+echo [3/4] Generating official NextGen ERP Windows icon...\n%PYEXE% packaging\\create_windows_icon.py\nif errorlevel 1 (\n  echo ERROR: Could not generate the Windows application icon.\n  pause\n  exit /b 1\n)\n\necho [4/5] Building NextGenERP.exe with official icon (this can take several minutes)...
 if exist build rmdir /s /q build
 if exist dist\NextGenERP rmdir /s /q dist\NextGenERP
-%PYEXE% -m PyInstaller --clean --noconfirm --windowed --onedir --name NextGenERP --add-data "assets;assets" main.py
+%PYEXE% -m PyInstaller --clean --noconfirm --windowed --onedir --name NextGenERP --icon "assets\\nextgen-erp.ico" --add-data "assets;assets" main.py
 if errorlevel 1 (
   echo ERROR: PyInstaller failed.
   pause
@@ -65,7 +65,7 @@ if not exist "dist\NextGenERP\NextGenERP.exe" (
 )
 
 echo.
-echo [4/5] Creating friendly in-app update package...
+echo [5/6] Creating friendly in-app update package...
 %PYEXE% packaging\create_update_package.py --source dist\NextGenERP --version 2.0.0-dev --notes CHANGELOG.md --output dist\NextGenERP-Update.zip
 if errorlevel 1 (
   echo ERROR: Update ZIP creation failed.
@@ -74,7 +74,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo [5/5] Optional Inno Setup installer (skipped if ISCC not installed)...
+echo [6/7] Optional Inno Setup installer (skipped if ISCC not installed)...
 if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" (
   "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" packaging\installer.iss
 ) else (
