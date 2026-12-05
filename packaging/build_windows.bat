@@ -31,7 +31,7 @@ if not defined PYEXE (
 )
 
 echo [1/4] Installing runtime + PyInstaller...
-%PYEXE% -m pip install -r requirements.txt pyinstaller --upgrade
+%PYEXE% -m pip install -r requirements.txt -r requirements-build.txt pyinstaller --upgrade
 if errorlevel 1 (
   echo ERROR: pip install failed.
   pause
