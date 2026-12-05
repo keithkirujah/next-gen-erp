@@ -33,6 +33,7 @@ from website_catalog_ui import WebsiteCatalogWorker, WebsiteCatalogDialog
 import zipfile
 import urllib.error
 from pos_ui import POSPage
+from touch_mode import apply_touch_mode
 from returns_ui import ReturnsPage
 from product_lending_ui import ProductLendingPage
 from onboarding_tour import show_guided_tour
@@ -1976,7 +1977,7 @@ class ChartPanel(QFrame):
 class App(QMainWindow):
     def __init__(self, store, username, role, display_name=""):
         super().__init__(); self.store=store; self.username=username; self.role=role; self.display_name=(str(display_name or username).strip() or username); self.active="Dashboard"; self.nav={}
-        self.store.actor_role=role; self.store.operations.actor_role=role; self.store.operations.actor_username=username; self.setWindowTitle((self.store.setting("business_name", "Your Business").strip() or "Your Business") + " | NextGen ERP"); self.resize(1480,930); self.setMinimumSize(1000,650); self.theme = self.store.setting("theme", "light"); self.palette = palette_for(self.store, self.theme); self.setStyleSheet(themed_style(self.palette))
+        self.store.actor_role=role; self.store.operations.actor_role=role; self.store.operations.actor_username=username; self.setWindowTitle((self.store.setting("business_name", "Your Business").strip() or "Your Business") + " | NextGen ERP"); self.resize(1480,930); self.setMinimumSize(1000,650); self.theme = self.store.setting("theme", "light"); self.palette = palette_for(self.store, self.theme); self.setStyleSheet(themed_style(self.palette)); self.touch_mode = self.store.setting("touch_mode", "0") == "1"; apply_touch_mode(self, self.touch_mode)
         root=QWidget(); self.setCentralWidget(root); main=QHBoxLayout(root); main.setContentsMargins(0,0,0,0); main.setSpacing(0)
         self.sidebar_expanded = True
         self.sidebar_width_expanded = 238
@@ -2488,7 +2489,7 @@ class App(QMainWindow):
             data_table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
             data_table.setWordWrap(False)
             data_table.setMinimumWidth(0)
-        self.pages[name]=page; self.stack.addWidget(page); self.stack.setCurrentWidget(page); self._fade_page(page)
+        apply_touch_mode(page, getattr(self, "touch_mode", False)); self.pages[name]=page; self.stack.addWidget(page); self.stack.setCurrentWidget(page); self._fade_page(page)
         saved=getattr(self,"_pending_theme_states",{}).pop(name,None)
         if saved:
             QApplication.processEvents()
@@ -6224,6 +6225,10 @@ class App(QMainWindow):
                 custom_color=chosen.name().upper(); accent.setCurrentText("Custom"); paint_color_swatch()
         color_button.clicked.connect(choose_custom_color); paint_color_swatch()
         color_row=QHBoxLayout(); color_row.addWidget(accent,1); color_row.addWidget(color_button); color_row.addWidget(color_swatch)
+        touch_enabled=QCheckBox("Enable touch-friendly controls for touchscreen laptops and tablets")
+        touch_enabled.setChecked(self.store.setting("touch_mode", "0") == "1")
+        touch_enabled.setToolTip("Increases tap targets, form control heights, checkbox spacing and scroll bar sizes. Existing desktop mode remains the default.")
+        bf.addRow("Touch operation", touch_enabled)
         pos_enabled=QCheckBox("Enable fast Point of Sale checkout for counter sales")
         pos_enabled.setChecked(self.store.setting("pos_enabled", "0") == "1")
         pos_enabled.setToolTip("Best for retail, supermarkets, restaurants, pharmacies, hardware and electronics. Schools and professional services normally leave this off.")
@@ -6307,7 +6312,7 @@ class App(QMainWindow):
 
         row=QHBoxLayout(); save=QPushButton("Save business settings"); save.setObjectName("primary")
         def do_save():
-            values={"business_name":company.text().strip()[:120],"business_tagline":tagline.text().strip()[:200],"business_address":address.text().strip()[:250],"business_phone":phone.text().strip()[:60],"business_email":email.text().strip()[:120],"business_website":website.text().strip()[:250],"business_tax_id":tax.text().strip()[:100],"business_tax_label":tax_label.text().strip()[:60] or "Tax","business_tax_inclusive":"1" if tax_inclusive.isChecked() else "0","business_logo_b64":logo_state["b64"],"business_payment_details":payment_details.toPlainText().strip()[:400],"business_invoice_footer":invoice_footer.toPlainText().strip()[:300],"business_tax_rate":format(Decimal(str(tax_rate.value())).quantize(Decimal("0.01")),"f"),"business_currency":currency.currentText(),"business_type":business_type.currentText(),"pos_enabled":"1" if pos_enabled.isChecked() else "0","business_accent":accent.currentText(),"business_accent_custom":custom_color if accent.currentText()=="Custom" else self.store.setting("business_accent_custom", "#426B8A"),"device_name":device.text().strip()[:100]}
+            values={"business_name":company.text().strip()[:120],"business_tagline":tagline.text().strip()[:200],"business_address":address.text().strip()[:250],"business_phone":phone.text().strip()[:60],"business_email":email.text().strip()[:120],"business_website":website.text().strip()[:250],"business_tax_id":tax.text().strip()[:100],"business_tax_label":tax_label.text().strip()[:60] or "Tax","business_tax_inclusive":"1" if tax_inclusive.isChecked() else "0","business_logo_b64":logo_state["b64"],"business_payment_details":payment_details.toPlainText().strip()[:400],"business_invoice_footer":invoice_footer.toPlainText().strip()[:300],"business_tax_rate":format(Decimal(str(tax_rate.value())).quantize(Decimal("0.01")),"f"),"business_currency":currency.currentText(),"business_type":business_type.currentText(),"pos_enabled":"1" if pos_enabled.isChecked() else "0","touch_mode":"1" if touch_enabled.isChecked() else "0","business_accent":accent.currentText(),"business_accent_custom":custom_color if accent.currentText()=="Custom" else self.store.setting("business_accent_custom", "#426B8A"),"device_name":device.text().strip()[:100]}
             try:
                 values["business_website"]=normalize_website_url(values["business_website"])
             except ValueError as exc:
@@ -6761,8 +6766,10 @@ class App(QMainWindow):
         # Recolour existing widgets and preserve page instances: avoids expensive
         # teardown/rebuild and restores the exact current workspace on theme changes.
         self.palette=palette_for(self.store,self.theme)
+        self.touch_mode = self.store.setting("touch_mode", "0") == "1"
         stylesheet=themed_style(self.palette)
         self.setStyleSheet(stylesheet)
+        apply_touch_mode(self, self.touch_mode)
         QApplication.instance().setStyleSheet(stylesheet)
         self.sidebar.setStyleSheet(f"background:{self.palette['sidebar']};border-right:1px solid {self.palette['border']};")
         self.topbar.setStyleSheet(f"background:{self.palette['sidebar']};border-bottom:1px solid {self.palette['border']};")
