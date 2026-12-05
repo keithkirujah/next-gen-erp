@@ -1,9 +1,10 @@
 """Optional touch-friendly sizing for the NextGen ERP desktop UI."""
 
+from PySide6.QtCore import QObject
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDateEdit, QDoubleSpinBox, QLineEdit,
     QPushButton, QSpinBox, QTabBar, QTextEdit, QPlainTextEdit,
-    QTimeEdit, QToolButton, QScrollBar, QObject,
+    QTimeEdit, QToolButton, QScrollBar,
 )
 
 
