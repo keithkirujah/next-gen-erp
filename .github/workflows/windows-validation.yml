@@ -27,8 +27,8 @@ jobs:
         shell: pwsh
         run: |
           $env:QT_QPA_PLATFORM = "offscreen"
-          .venv\\Scripts\\python.exe -m unittest tests.test_repair_job_dialog -v
-          if ($LASTEXITCODE -ne 0) { throw "Service and Repairs UI smoke tests failed." }
+          .venv\\Scripts\\python.exe -m unittest discover -s tests -v
+          if ($LASTEXITCODE -ne 0) { throw "ERP regression tests failed." }
       - name: Verify dependency health
         run: .venv\\Scripts\\python.exe -m pip check
       - name: Generate official Windows application icon
