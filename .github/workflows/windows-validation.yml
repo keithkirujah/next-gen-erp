@@ -5,6 +5,7 @@ concurrency:
 on:
   push:
     branches:
+      - main
       - feature/retail-super-upgrades
   pull_request:
     branches:
