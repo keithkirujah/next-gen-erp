@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyd
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Build output
+build/
+dist/
+*.spec.bak
+*.log
+*.tmp
+
+# Generated Windows packaging assets
+assets/nextgen-erp.ico
+*.manifest
+
+# Local ERP data and secrets (never commit business data)
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+secrets.json
+.env
+.env.*
+!.env.example
+
+# Backups and generated update packages
+backups/
+update_backups/
+repair_update_backups/
+*.bak
+*.old
+*-InSystem-Update.zip
+*-Repair-And-Update.zip
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
