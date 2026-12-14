@@ -1,0 +1,16 @@
+name: Inspect installed updater compatibility
+on:
+  push:
+    branches:
+      - feature/retail-super-upgrades
+jobs:
+  inspect:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract exact updater from issue.zip and print validator
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://raw.githubusercontent.com/keithkirujah/next-gen-erp/main/issue.zip" -OutFile issue_snapshot.zip
+          python -c "import zipfile; z=zipfile.ZipFile('issue_snapshot.zip'); n=next(x for x in z.namelist() if x.endswith('issue/update_centre.py')); open('installed_update_centre.py','wb').write(z.read(n)); print('SOURCE:',n)"
+          python -c "from pathlib import Path; print(Path('installed_update_centre.py').read_text(encoding='utf-8',errors='replace'))"
