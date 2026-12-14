@@ -22,7 +22,7 @@ Offline-first. Not a website.
 Use **Database & Backup** for full package export/import. See `SECURITY_AND_DATA_PORTABILITY.md`.
 
 
-## Retail Super Upgrade (development branch)
+## Retail Super Upgrade
 
 - Customer credit facilities: Admin can enable credit per registered customer, set an individual KES limit and repayment terms. POS credit sales are blocked for walk-ins, disabled facilities and limit overruns.
 - Customer negotiated pricing: Admin/Manager can double-click a cart item's unit-price cell to override its price. A reason is required and recorded in the audit events. Catalogue price is unchanged.
@@ -33,7 +33,7 @@ Use **Database & Backup** for full package export/import. See `SECURITY_AND_DATA
 - Project SVG logo is in `assets/nextgen-erp-mark.svg` and is set as the desktop application icon where Qt supports SVG icons.
 - Windows launcher creates a local `.venv`, so unrelated global Python packages and their dependency warnings do not affect the ERP.
 
-**Development branch:** `feature/retail-super-upgrades`. This is not yet merged to `main`; test on a copied database before adopting it.
+These upgrades are included in the default `main` branch.
 
 
 ## Product Lending Centre
@@ -57,7 +57,7 @@ Use **Database & Backup** for full package export/import. See `SECURITY_AND_DATA
 - Repayment and return dialogs explain financial and stock consequences before saving.
 
 
-## Offline Update Centre (development branch)
+## Offline Update Centre
 
 Open **System Settings → Update Centre** to import a full-update ZIP. The centre validates the manifest and SHA-256 hashes, shows the file list and release notes, stages the update, backs up replaced files under `%APPDATA%\\NextGenERP\\update_backups`, then closes the app and applies the package using a Windows helper script.
 
@@ -96,4 +96,4 @@ The ongoing Experience Upgrade prioritizes a premium interface without sacrifici
 
 ## Windows CI build downloads
 
-Every push to the development branch runs Windows validation (Python compile check, dependency check, and PyInstaller build). Successful runs now attach a portable **NextGen-ERP-Windows** ZIP artifact to the run page. Open [GitHub Actions](https://github.com/keithkirujah/next-gen-erp/actions), choose a successful **Windows validation and package** run, then download its artifact. Artifacts are retained for 14 days and are test builds—not signed production releases.
+Every push to `main` runs Windows validation (Python compile check, dependency check, and PyInstaller build). Successful runs now attach a portable **NextGen-ERP-Windows** ZIP artifact to the run page. Open [GitHub Actions](https://github.com/keithkirujah/next-gen-erp/actions), choose a successful **Windows validation and package** run, then download its artifact. Artifacts are retained for 14 days and are test builds—not signed production releases.
